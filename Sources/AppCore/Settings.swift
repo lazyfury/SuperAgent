@@ -22,6 +22,8 @@ public struct Settings: Equatable, Sendable {
     public var agentMaxLease: TimeInterval = 12 * 3600
     public var showAgentBadge = true
     public var keepAwakeOnSessionStart = false
+    // Mac Control (screen/window inspection and agent input)
+    public var macControlAllowInput = false
 
     public init() {}
 }
@@ -50,6 +52,7 @@ public final class SettingsStore {
         public static let agentMaxLease = prefix + "agentMaxLease"
         public static let showAgentBadge = prefix + "showAgentBadge"
         public static let keepAwakeOnSessionStart = prefix + "keepAwakeOnSessionStart"
+        public static let macControlAllowInput = prefix + "macControlAllowInput"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -140,6 +143,11 @@ public final class SettingsStore {
         didSet { defaults.set(keepAwakeOnSessionStart, forKey: Keys.keepAwakeOnSessionStart) }
     }
 
+    /// Lets agents synthesize clicks/key presses and activate UI controls.
+    public var macControlAllowInput: Bool {
+        didSet { defaults.set(macControlAllowInput, forKey: Keys.macControlAllowInput) }
+    }
+
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
 
@@ -169,6 +177,7 @@ public final class SettingsStore {
         self.agentMaxLease = defaults.object(forKey: Keys.agentMaxLease) as? TimeInterval ?? 12 * 3600
         self.showAgentBadge = defaults.object(forKey: Keys.showAgentBadge) as? Bool ?? true
         self.keepAwakeOnSessionStart = defaults.object(forKey: Keys.keepAwakeOnSessionStart) as? Bool ?? false
+        self.macControlAllowInput = defaults.object(forKey: Keys.macControlAllowInput) as? Bool ?? false
     }
 
     /// Copies KeepAwake ≤ 1.x preferences (old bundle id) into the new domain on
@@ -183,6 +192,7 @@ public final class SettingsStore {
             Keys.hideMenuBarIcon, Keys.floatingWidgetEnabled, Keys.floatingPosition,
             Keys.floatingFreeX, Keys.floatingFreeY, Keys.agentsEnabled, Keys.agentMode,
             Keys.agentIdleTTL, Keys.agentMaxLease, Keys.showAgentBadge, Keys.keepAwakeOnSessionStart,
+            Keys.macControlAllowInput,
         ]
         // Only migrate into an empty new domain; checking a single key (e.g.
         // defaultMode, which is rarely written) would re-run the migration and
@@ -216,6 +226,7 @@ public final class SettingsStore {
         s.agentMaxLease = agentMaxLease
         s.showAgentBadge = showAgentBadge
         s.keepAwakeOnSessionStart = keepAwakeOnSessionStart
+        s.macControlAllowInput = macControlAllowInput
         return s
     }
 }

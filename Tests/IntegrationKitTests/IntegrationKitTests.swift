@@ -134,6 +134,47 @@ struct AgentIntegrationServiceTests {
         #expect(!response.ok)
         #expect(response.error != nil)
     }
+
+    @Test func controlRequestsRouteToMacControlHandler() {
+        let stack = TestStack()
+        let controlHandler = RecordingHandler(
+            response: IPCResponse(
+                ok: true,
+                version: AppInfo.version,
+                macControl: .success(.object(["count": .number(3)]))
+            )
+        )
+        stack.service.registerHandler(toolID: "mac-control", handler: controlHandler)
+        let request = IPCRequest(
+            op: "control",
+            tool: "mac-control",
+            macControl: MacControlRequest(action: "list_windows")
+        )
+        let response = stack.service.handle(request)
+        #expect(response.ok)
+        #expect(response.macControl?.ok == true)
+        #expect(response.macControl?.data?.objectValue?["count"]?.numberValue == 3)
+        #expect(controlHandler.requests == [request])
+
+        // Missing tool id defaults to the Mac Control tool for `op == "control"`.
+        let defaultTool = IPCRequest(
+            op: "control",
+            macControl: MacControlRequest(action: "permissions")
+        )
+        let routed = stack.service.handle(defaultTool)
+        #expect(routed.ok)
+        #expect(controlHandler.requests.count == 2)
+        #expect(controlHandler.requests.last == defaultTool)
+    }
+
+    @Test func controlRequestWithoutHandlerFails() {
+        let stack = TestStack(registerHandler: false)
+        let response = stack.service.handle(IPCRequest(
+            op: "control", macControl: MacControlRequest(action: "list_windows")
+        ))
+        #expect(!response.ok)
+        #expect(response.error != nil)
+    }
 }
 
 @MainActor

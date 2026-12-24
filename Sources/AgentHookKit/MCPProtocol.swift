@@ -2,20 +2,27 @@ import AppCore
 import CoreFoundation
 import Foundation
 
-/// Minimal MCP (Model Context Protocol) stdio server handler exposing the
-/// `ask_human` tool. Newline-delimited JSON-RPC 2.0 on stdin/stdout.
+/// Minimal MCP (Model Context Protocol) stdio server handler exposing
+/// `ask_human` plus the Mac Control screen/window/input tools. Newline-delimited
+/// JSON-RPC 2.0 on stdin/stdout.
 ///
 /// The handler is transport-independent so it can be unit-tested: feed it one
 /// line and inspect the response line.
 public final class AgentHelperMCPHandler {
     public typealias AskHandler = (HumanHelpRequest) -> HumanHelpClient.Result
+    public typealias ControlHandler = (MacControlRequest) -> MacControlResult
 
     private let ask: AskHandler
+    private let control: ControlHandler
     private var clientName: String?
     private var protocolVersion = "2024-11-05"
 
-    public init(ask: @escaping AskHandler = { HumanHelpClient.ask($0) }) {
+    public init(
+        ask: @escaping AskHandler = { HumanHelpClient.ask($0) },
+        control: @escaping ControlHandler = { MacControlClient.perform($0) }
+    ) {
         self.ask = ask
+        self.control = control
     }
 
     public static let toolName = "ask_human"
@@ -100,7 +107,7 @@ public final class AgentHelperMCPHandler {
                     "name": CLIPaths.mcpServerName,
                     "version": AppInfo.version,
                 ],
-                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen. Agent Helper shows a floating guidance card at the target location.",
+                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen — Agent Helper shows a floating guidance card at the target location. Use the Mac Control tools (list_windows, capture_window, capture_region, ui_elements, click, type_text, press_key, …) to inspect screenshots and drive this Mac when authorized; prefer ax_press over coordinate clicks when possible.",
             ]
             return encodeResult(id: id, result: result)
 
@@ -112,12 +119,12 @@ public final class AgentHelperMCPHandler {
             return hasID ? encodeResult(id: id, result: [:]) : nil
 
         case "tools/list":
-            let tool: [String: Any] = [
+            let askHuman: [String: Any] = [
                 "name": Self.toolName,
                 "description": Self.toolDescription,
                 "inputSchema": Self.toolInputSchema,
             ]
-            return encodeResult(id: id, result: ["tools": [tool]])
+            return encodeResult(id: id, result: ["tools": [askHuman] + MCPControlToolCatalog.tools])
 
         case "tools/call":
             guard hasID else { return nil }
@@ -133,10 +140,13 @@ public final class AgentHelperMCPHandler {
         guard let name = params["name"] as? String else {
             return encodeError(id: id, code: -32602, message: "Missing tool name")
         }
+        let args = params["arguments"] as? [String: Any] ?? [:]
+        if MCPControlToolCatalog.isControlTool(name) {
+            return handleControlToolCall(id: id, name: name, args: args)
+        }
         guard name == Self.toolName else {
             return encodeError(id: id, code: -32602, message: "Unknown tool: \(name)")
         }
-        let args = params["arguments"] as? [String: Any] ?? [:]
         guard let rawMessage = args["message"] as? String,
               !rawMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return encodeToolResult(id: id, text: "Error: 'message' is required.", isError: true)
@@ -185,6 +195,35 @@ public final class AgentHelperMCPHandler {
         return encodeToolResult(
             id: id,
             text: "Error: \(result.error ?? "Could not reach Agent Helper")",
+            isError: true
+        )
+    }
+
+    private func handleControlToolCall(id: Any, name: String, args: [String: Any]) -> Data? {
+        let request: MacControlRequest
+        switch MCPControlToolCatalog.makeRequest(name: name, arguments: args) {
+        case .success(let value):
+            request = value
+        case .failure(let error):
+            return encodeToolResult(id: id, text: "Error: \(error.message)", isError: true)
+        }
+        let result = control(request)
+        if result.ok {
+            let data = result.data ?? .object([:])
+            var structured: [String: Any]?
+            if let object = data.objectValue {
+                structured = object.mapValues { $0.toAny() }
+            }
+            return encodeToolResult(
+                id: id,
+                text: data.jsonText(),
+                isError: false,
+                structured: structured
+            )
+        }
+        return encodeToolResult(
+            id: id,
+            text: "Error: \(result.error ?? "Mac Control request failed")",
             isError: true
         )
     }

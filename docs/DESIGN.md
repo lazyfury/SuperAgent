@@ -2,7 +2,7 @@
 
 > 版本 0.4（设计稿 + 实现状态）· 目标平台 macOS 14+ · 原生 Swift / SwiftUI + AppKit
 > v2：主应用更名 Agent Helper 并重构为多工具外壳（见 §0）
-> 状态：M0 / M1 / M1.5 / M2 已实现并通过 117 项单元测试 + 真机端到端验证（含 OpenCode v2 插件、Human Help 悬浮引导 + MCP 工具）；M3 仅完成本地打包与 ad-hoc 签名（未做公证/DMG）。
+> 状态：M0 / M1 / M1.5 / M2 已实现并通过 140 项单元测试 + 真机端到端验证（含 OpenCode v2 插件、Human Help 悬浮引导 + MCP 工具、Mac Control 截图/AX/输入）；M3 仅完成本地打包与 ad-hoc 签名（未做公证/DMG）。
 > 范围：Keep Awake（防止 Mac 空闲睡眠/息屏）+ AI Agent 工作时自动保持唤醒；架构为后续功能留好扩展点，本期不实现。
 > 关联文档：AI Agent Hook 调研与详细设计见 [AGENT-HOOKS.md](./AGENT-HOOKS.md)。
 
@@ -41,6 +41,17 @@
 - **深链**：`agenthelper://main|settings|floating|icon?show=0/1|hook?...|tool?id=<tool-id>`（`keepawake://` 仍兼容），CLI `agenthelper main|settings|menubar|floating|doctor`。
 - **新增工具方式**：实现 `HelperTool`（需要 hook 事件再实现 `AgentHookHandling`）→ 在 `AppEnvironment` 构造并加入 `ToolRegistry` + `registerHandler`；外壳 UI 自动列出，无需改 shell。
 - **Human Help（“人类 MCP 工具”）**：`agenthelper mcp` 提供 stdio MCP server（JSON-RPC 2.0，仅暴露 `ask_human`）；参数：`message`（必填）、`title`、`steps[]`、`x/y/width/height`（主显示器左上原点、单位点，点或矩形锚点）、`timeout_seconds`（默认 900，3–7200）。MCP handler 在 `AgentHookKit.MCPProtocol`，通过 `HumanHelpClient` 以 `op: human`（`action: request/status/cancel`）走本地 socket；App 侧 `HumanHelpController` 生成 ticket、排队、超时与历史；`HumanHelpWindowController` 用两个不抢焦点的 borderless `NSPanel`（卡片 + 点击穿透高亮圈）定位：卡片优先在目标下方，放不下则上方，最后钳制到 `visibleFrame`；人类点击完成/取消后写回状态与可选备注，CLI/MCP 轮询到终态并返回 JSON。pi 的 MCP 配置由 `agenthelper mcp install --agent pi` 写入 `~/.pi/agent/mcp.json`（`exposure: direct`、`timeout: 1800`），其他 Agent 手动注册 stdio 命令。
+
+---
+
+## 0b. Mac Control 工具（屏幕/窗口/输入）
+
+> 新增 `ScreenKit`（系统层）+ `MacControlFeature`（工具/控制器/UI）；`agenthelper mcp` 与 `agenthelper control` 通过 `op: "control"` 路由到 `mac-control` handler。
+
+- **模型/校验**（`AppCore/MacControl.swift`、`MacControlKeys.swift`、`JSONValue.swift`）：`MacControlRequest`（action + windowID/pid/app/title/role/path/index/query/x/y/width/height/text/key/modifiers/button/count/minimized/all/display/maxDepth/limit）、`MacControlResult { ok, error, data: JSONValue }`、`MacControlValidator`（动作白名单、必填参数、坐标有限性、钳制 depth/limit、默认 left/1 连击、role 自动补 `AX` 前缀）、`MacKeyMapping`（US 虚拟键码表 + 组合键解析）。`Settings.macControlAllowInput` 默认 **false**，UI 与校验层双重把关输入类动作（`click/type_text/press_key/ax_press`）。
+- **系统层**（`ScreenKit/SystemMacControl.swift` 等）：权限用 `CGPreflightScreenCaptureAccess` / `AXIsProcessTrusted` / `CGPreflightPostEventAccess`；列表来自 `NSWorkspace`、libproc（`proc_listallpids`/`proc_name`/`proc_pidpath`/`proc_bsdinfo`）、`CGWindowListCopyWindowInfo`（默认 on-screen layer-0 且 ≥60×40，`all=true` 全量）；截图用 `ScreenCaptureKit`（`SCShareableContent` + `SCScreenshotManager.captureImage`，异步桥接同步调用；窗口用 `SCContentFilter(desktopIndependentWindow:)`，区域用显示器 filter + `sourceRect` 局部点坐标；缩放取 `NSScreen.backingScaleFactor`，长边上限 6000px）；AX 用 `AXUIElementCreateApplication` + `AXWindows` 按标题/位置/尺寸匹配 `CGWindowID`，元素树按 DFS 记录 `path` 与 `index`，`ax_press` 用 `AXPress`；输入用 `CGEvent`（点击/Unicode 分块输入/虚拟键码+修饰 flags）。截图落盘 `~/Library/Application Support/AgentHelper/captures`（0700/0600，24h 清理、最多 500 张）。
+- **UI**（`MacControlFeature`）：Popover 显示三项权限 + 输入开关状态 + 最近调用；主窗口/设置页显示权限卡（Grant… / Settings…）、输入权限开关、最近调用（含快速「列出窗口 / 截取屏幕」按钮）、MCP/CLI 用法与坐标说明。
+- **验证**：140 项单测（含 `MacControlTests`、`MacControlFeatureTests`、MCP 16 个控制工具参数映射/错误、`control` IPC 路由）；真机验证（单显示器 1280×832 @2x）：全屏/窗口/区域截图（隐藏窗口可截、最小化不可截并提示）、应用/进程/窗口/元素枚举、AXPress（title/path/index）、移动缩放/聚焦/最小化恢复、点击/输入英文与 Unicode/按键组合（Cmd+A 依赖应用编辑菜单）。
 
 **验证**：117 项单测（新增 `HumanFeatureTests`：请求归一化/排队/超时/取消/IPC 生命周期/布局；`AgentHookKitTests`：MCP 握手、`ask_human` 参数映射与错误、pi MCP 配置合并/卸载/非法 JSON） + 真机端到端验证（含 OpenCode v2 插件；`agenthelper human ask` 拉取 App、目标位置显示引导卡片与高亮圈、超时返回 `timedOut`）。
 

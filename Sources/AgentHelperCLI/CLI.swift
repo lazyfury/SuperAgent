@@ -28,6 +28,8 @@ enum CLI {
             return runFloating(args)
         case "human":
             return runHuman(args)
+        case "control":
+            return runControl(args)
         case "mcp":
             return runMCP(args)
         case "doctor":
@@ -422,6 +424,127 @@ enum CLI {
         """)
     }
 
+    // MARK: - control (Mac Control)
+
+    private static func runControl(_ args: [String]) -> Int32 {
+        guard let action = args.first, !action.isEmpty, !action.hasPrefix("-") else {
+            printControlUsage()
+            return 2
+        }
+        let flags = parseFlags(Array(args.dropFirst()))
+        var request = MacControlRequest(action: action)
+        request.app = flags["app"]
+        request.title = flags["title"]
+        request.role = flags["role"]
+        request.query = flags["query"]
+        request.text = flags["text"]
+        request.key = flags["key"]
+        request.button = flags["button"]
+
+        func intFlag(_ key: String) -> Int? {
+            guard let raw = flags[key], !raw.isEmpty else { return nil }
+            return Int(raw)
+        }
+        func uint32Flag(_ key: String) -> UInt32? {
+            guard let raw = flags[key], !raw.isEmpty else { return nil }
+            return UInt32(raw)
+        }
+        func doubleFlag(_ key: String) -> Double? {
+            guard let raw = flags[key], !raw.isEmpty else { return nil }
+            return Double(raw)
+        }
+        func boolFlag(_ key: String) -> Bool?? {
+            guard let raw = flags[key] else { return nil }
+            if raw.isEmpty { return .some(true) }
+            switch raw.lowercased() {
+            case "1", "true", "yes", "on": return .some(true)
+            case "0", "false", "no", "off": return .some(false)
+            default: return .some(nil) // invalid marker
+            }
+        }
+
+        request.windowID = uint32Flag("window-id")
+        if let raw = flags["pid"], !raw.isEmpty { request.pid = Int32(raw) }
+        request.index = intFlag("index")
+        if let raw = flags["path"], !raw.isEmpty {
+            request.path = raw.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+        }
+        request.x = doubleFlag("x")
+        request.y = doubleFlag("y")
+        request.width = doubleFlag("width")
+        request.height = doubleFlag("height")
+        request.display = uint32Flag("display")
+        request.count = intFlag("count")
+        request.maxDepth = intFlag("max-depth")
+        request.limit = intFlag("limit")
+        if let raw = flags["modifiers"], !raw.isEmpty {
+            request.modifiers = raw
+                .split(whereSeparator: { $0 == "," || $0 == ";" })
+                .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        }
+        if let value = boolFlag("minimized") {
+            guard let bool = value else {
+                FileHandle.standardError.write(Data("control: --minimized must be true or false\n".utf8))
+                return 2
+            }
+            request.minimized = bool
+        }
+        if let value = boolFlag("all") {
+            guard let bool = value else {
+                FileHandle.standardError.write(Data("control: --all must be true or false\n".utf8))
+                return 2
+            }
+            request.all = bool
+        }
+
+        let result = MacControlClient.perform(request)
+        if result.ok {
+            let data = result.data ?? .object([:])
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            if let encoded = try? encoder.encode(data), let text = String(data: encoded, encoding: .utf8) {
+                print(text)
+            } else {
+                print("{}")
+            }
+            return 0
+        }
+        FileHandle.standardError.write(Data("control: \(result.error ?? "request failed")\n".utf8))
+        return 1
+    }
+
+    private static func printControlUsage() {
+        print("""
+        USAGE
+          agenthelper control <action> [options]
+
+        ACTIONS
+          permissions
+          list_apps [--query <text>] [--limit <n>]
+          list_processes [--query <text>] [--limit <n>]
+          list_windows [--app <name>] [--pid <pid>] [--title <text>] [--all] [--limit <n>]
+          screen_info
+          ui_elements --window-id <id> [--max-depth <1-8>] [--limit <n>]
+          capture_screen [--display <id>]
+          capture_window --window-id <id>
+          capture_region --x <pt> --y <pt> --width <pt> --height <pt>
+          focus_window --window-id <id>
+          move_resize_window --window-id <id> [--x <pt>] [--y <pt>] [--width <pt>] [--height <pt>]
+          minimize_window --window-id <id> [--minimized true|false]
+          ax_press --window-id <id> [--path 0,2,1] [--index <n>] [--role <AXRole>] [--title <text>]
+          click --x <pt> --y <pt> [--button left|right] [--count 1-3]
+          type_text --text <text>
+          press_key --key <key|combo> [--modifiers cmd,shift]
+
+        Coordinates are screen points with a top-left origin on the primary
+        display (same as list_windows bounds). Screenshots are saved as PNGs
+        and their path is printed in the JSON result. Click/type/ax_press need
+        "Allow agents to click, type and press keys" enabled in Agent Helper
+        settings. Prints a JSON object; exits 0 on success, 1 on failure.
+        """)
+    }
+
     // MARK: - mcp
 
     private static func runMCP(_ args: [String]) -> Int32 {
@@ -669,7 +792,8 @@ enum CLI {
                                 [--x <pt> --y <pt> [--width <pt> --height <pt>]]
                                 [--timeout <seconds>] [--agent <name>]
           agenthelper human status --id <id> | cancel --id <id>
-          agenthelper mcp                       run the ask_human MCP server on stdio
+          agenthelper control <action> [options]  Mac Control: windows, screenshots, input
+          agenthelper mcp                       run the MCP server on stdio (ask_human + Mac Control tools)
           agenthelper mcp status|install|uninstall [--agent pi|--all] [--json]
           agenthelper doctor
           agenthelper version

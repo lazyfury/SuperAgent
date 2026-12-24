@@ -1,6 +1,6 @@
 # Agent Helper
 
-原生 macOS 菜单栏小工具集合：**Agent Helper** 是宿主外壳，**Keep Awake** 是其中一个工具（手动/定时保持唤醒，或在 AI Agent 工作时自动保持唤醒），另内置 **Human Help**（通过 MCP `ask_human` 让 AI Agent 请人类点击/验证，并在目标位置显示引导悬浮窗）和 **Agent Integrations** 工具管理各 AI Agent 的 hooks。Swift 6 + SwiftUI + AppKit，无第三方依赖，无 Xcode 也可构建（仅需 Command Line Tools）。
+原生 macOS 菜单栏小工具集合：**Agent Helper** 是宿主外壳，**Keep Awake** 是其中一个工具（手动/定时保持唤醒，或在 AI Agent 工作时自动保持唤醒），另内置 **Human Help**（通过 MCP `ask_human` 让 AI Agent 请人类点击/验证，并在目标位置显示引导悬浮窗）、**Agent Integrations** 工具管理各 AI Agent 的 hooks，以及 **Mac Control**（查看应用/进程/窗口/屏幕、对指定窗口或区域截图，并在授权后模拟点击、键盘输入和触发 UI 控件）。Swift 6 + SwiftUI + AppKit，无第三方依赖，无 Xcode 也可构建（仅需 Command Line Tools）。
 
 - 产品设计文档：[docs/DESIGN.md](./docs/DESIGN.md)
 - AI Agent Hook 调研与设计：[docs/AGENT-HOOKS.md](./docs/AGENT-HOOKS.md)
@@ -19,6 +19,7 @@
   - `keep-awake`（Keep Awake）：状态卡/模式/时长/倒计时、电量保护、通知、AI Agent 自动保持（租约列表）；消费 `--tool keep-awake` 的 hook 事件。
   - `human`（Human Help）：接收 `op: human`（agent 通过 MCP `ask_human` 或 CLI `agenthelper human ask` 请求），在目标屏幕位置显示引导悬浮卡片与高亮圈，等待人类点击「完成/取消」，并把结果（含可选备注）返回给 Agent；主窗口显示当前请求与历史。
   - `agents`（Agent Integrations）：检测本机 Codex CLI / pi / OpenCode / Claude Code，安装/卸载/重装 hooks，展示 Hook 通道（socket/CLI 路径、监听状态）。
+  - `mac-control`（Mac Control）：`list_apps` / `list_processes` / `list_windows` / `screen_info` / `ui_elements`、ScreenCaptureKit 截图（全屏/指定窗口/指定区域，返回 PNG 路径）、AX 窗口操作（聚焦/移动缩放/最小化）与模拟输入（点击/打字/按键/AXPress）；消费 `op: "control"` 的 IPC 请求。
 - **Hook 路由**：`IntegrationKit` 只管 socket；`IPCRequest.tool` 指定目标工具，`AgentIntegrationService.registerHandler(toolID:handler:)` 把 `event` / `human` 请求分发给实现 `AgentHookHandling` 的工具（未指定 tool 的旧事件默认走 `keep-awake`，`op == human` 默认走 `human`）。
 - **新增工具** = 新建模块实现 `HelperTool`（需要 hook 事件再实现 `AgentHookHandling`）→ 在 `Sources/AgentHelperApp/AppEnvironment.swift` 里构造并加入 `ToolRegistry` + 注册 handler。外壳（Popover 切换、主窗口侧边栏、设置侧边栏、菜单栏状态）自动生效，无需改动 shell 代码。
 - **应用级服务**：`AppCore`（Keep Awake 领域模型、Human Help 请求/状态模型、`AwakeCoordinator`、设置存储、L10n、`AppInfo`）、`PowerKit`（IOKit 断言/电源/通知/登录项）、`AgentHookKit`（IPC、CLI 协议、进程探测、hook 安装器、`HumanHelpClient`、MCP `ask_human` 协议处理与 pi 注册器）、`IntegrationKit`（UNIX socket 服务与路由）、`KeepAwakeFeature`、`HumanFeature`、`AgentsFeature`、`AgentHelperApp`（外壳 UI + 组合根）。
@@ -33,12 +34,13 @@
 - **Keep Awake**：屏幕常亮 / 仅后台运行两种模式；无限 / 15m / 30m / 1h / 2h / 自定义时长；倒计时显示在菜单栏；电量保护（默认 20%，接电/回血自动恢复）；自动停止通知
 - **Human Help（人工协助 · MCP）**：AI Agent 在需要人点击测试/确认时调用 MCP 工具 `ask_human`（或 CLI `agenthelper human ask`），传入具体指令、可选步骤列表和屏幕坐标；App 在目标位置旁弹出不抢焦点的悬浮引导卡片（标题、来自哪个 Agent、指令、编号步骤、可选备注输入框、完成/取消按钮），同时在目标点/区域画出脉冲高亮圈；等待人类确认后把 `completed / cancelled / timedOut` 与备注返回给 Agent；多个请求排队，主窗口可查看当前请求与历史
 - **Agent 集成**：Codex CLI / pi / OpenCode v2 已真机验证（Claude Code 适配器已写、本机未安装）；AI Agent 工作时自动保持唤醒，结束/崩溃/等待输入自动释放
+- **Mac Control（屏幕与窗口）**：Agent 可通过 MCP/CLI 列出应用、进程、窗口（id/标题/坐标/层级）与显示器信息（坐标、缩放、光标、前台应用）；按窗口 id 截图（被遮挡也可截、最小化窗口会提示先恢复）、按屏幕点区域截图或整屏截图（PNG 存到 `~/Library/Application Support/AgentHelper/captures/`，自动清理 24h 前的文件、最多保留 500 张）；读取窗口 AX 元素树（role/title/value/坐标/actions/稳定 path）；聚焦、移动/缩放、最小化/恢复窗口；**模拟点击、输入文字、按键与 AXPress 默认关闭**，需在 设置 → Mac 控制 打开「允许 Agent 点击、输入文字和按键」；权限（屏幕录制/辅助功能/事件发送）在工具页显示并可一键前往授权
 - 中英文（跟随系统）；配置从 KeepAwake ≤ 1.x（`com.suke.keepawake`）自动迁移
 
 ## 构建 / 运行 / 测试
 
 ```bash
-# 跑全部单元测试（117 项，Swift Testing）
+# 跑全部单元测试（140 项，Swift Testing）
 ./Scripts/test.sh
 
 # 生成 App 图标（仅需在更换图标时运行）
@@ -136,6 +138,34 @@ agenthelper human status --id <id>
 agenthelper human cancel --id <id>
 ```
 
+### 屏幕 / 窗口 / 输入（Mac Control）
+
+同一个 `agenthelper mcp` stdio server 还提供 Mac Control 工具（注册过 `agenthelper mcp` 的 Agent 重载即可看到）：`permissions`、`list_apps`、`list_processes`、`list_windows`、`screen_info`、`ui_elements`、`capture_screen`、`capture_window`、`capture_region`、`focus_window`、`move_resize_window`、`minimize_window`、`ax_press`、`click`、`type_text`、`press_key`。也可用 CLI（输出 JSON 到 stdout，成功 exit 0 / 失败 exit 1）：
+
+```bash
+agenthelper control permissions
+agenthelper control list_windows [--app Chrome] [--title Docs] [--pid 123] [--all]
+agenthelper control screen_info
+agenthelper control capture_screen [--display 1]
+agenthelper control capture_window --window-id 123
+agenthelper control capture_region --x 100 --y 100 --width 400 --height 300
+agenthelper control ui_elements --window-id 123 [--max-depth 4] [--limit 120]
+agenthelper control ax_press --window-id 123 --path 0,2   # 或 --title "Save"
+agenthelper control click --x 420 --y 300 [--button left|right] [--count 1-3]
+agenthelper control type_text --text "hello"
+agenthelper control press_key --key "cmd+shift+a" [--modifiers cmd,shift]
+agenthelper control focus_window --window-id 123
+agenthelper control move_resize_window --window-id 123 --x 100 --y 100 --width 800 --height 600
+agenthelper control minimize_window --window-id 123 [--minimized true|false]
+```
+
+- 坐标统一为**主显示器左上角原点、单位屏幕点**（与 `CGWindowBounds`/AX 一致）；`screen_info` 给出每个显示器的 `scale`，截图像素坐标需除以 `scale` 才是屏幕点。区域截图只取交集最大的显示器并钳制到该屏。
+- 截图走 **ScreenCaptureKit**（`SCScreenshotManager`），`CGWindowListCreateImage` 在 macOS 15+ 已废弃不可用；被遮挡/不在屏上的窗口仍可截，最小化窗口需先恢复。截图保存为 PNG，结果返回 `path`、像素宽高、字节数与区域/窗口信息。
+- AX 元素树返回稳定 `path`（从窗口开始的子 index 链），`ax_press` 优先用 `path`；也可用 `index`（同 `ui_elements` 默认深度/数量）或 `role` + `title` 查找。
+- **输入权限开关**：`click` / `type_text` / `press_key` / `ax_press` 默认被拒绝，需在 主窗口 → Mac 控制 或 设置 → Mac 控制 打开「允许 Agent 点击、输入文字和按键」（`defaults write com.suke.agenthelper ka.macControlAllowInput -bool true`）。读取、截图、窗口管理不需要该开关，但仍受 macOS 的屏幕录制/辅助功能权限约束。
+- 设置 → Mac 控制 显示三项权限状态并提供「授权… / 设置…」按钮；也可用 `agenthelper control permissions` 检查。
+- 截图文件：`~/Library/Application Support/AgentHelper/captures/`（目录 0700、文件 0600）。
+
 ### CLI 参考
 
 ```
@@ -152,7 +182,8 @@ agenthelper floating position <left|right|dockLeft|dockRight|free>
 agenthelper human ask --message <text> [--title <text>] [--steps "a;b"]
                        [--x <pt> --y <pt> [--width <pt> --height <pt>]] [--timeout <seconds>]
 agenthelper human status --id <id> | cancel --id <id>
-agenthelper mcp                           # 运行 ask_human MCP stdio server
+agenthelper control <action> [options]   # Mac Control: windows/screenshots/input
+agenthelper mcp                           # 运行 MCP stdio server（ask_human + Mac Control）
 agenthelper mcp status [--json]
 agenthelper mcp install   --agent pi | --all
 agenthelper mcp uninstall --agent pi | --all
@@ -171,6 +202,7 @@ agenthelper version
 | 设置 | `UserDefaults`（`defaults read com.suke.agenthelper`，键前缀 `ka.`；首次启动从 `com.suke.keepawake` 迁移） |
 | hook 调试日志（可选） | `~/Library/Logs/AgentHelper-hook.log` |
 | pi MCP 配置（`mcp install --agent pi`） | `~/.pi/agent/mcp.json` |
+| 截图输出（最多 500 张，24h 自动清理） | `~/Library/Application Support/AgentHelper/captures/` |
 | Codex hook 备份 | `~/.codex/hooks.json.keepawake-backup` |
 
 ## 项目结构
@@ -180,17 +212,20 @@ Sources/
 ├── AppCore/            领域层：AppInfo、L10n、Keep Awake 模型/AwakeCoordinator/AgentLeaseStore、HumanHelp 模型、SettingsStore、FloatingWidget 布局、协议
 ├── ToolKit/            外壳协议：HelperTool、ToolRegistry、ToolSelection、ToolStatusSummary
 ├── PowerKit/           IOPMAssertionDriver、PowerSourceMonitor、LaunchAtLoginService、NotificationService
-├── AgentHookKit/       IPC/NDJSON、SocketPath、HookClient、AppLauncher、HumanHelpClient、MCP 协议处理与配置安装器、
+├── ScreenKit/          SystemMacControl、窗口/进程枚举、AX 元素树、ScreenCaptureKit 截图、CGEvent 输入
+├── AgentHookKit/       IPC/NDJSON、SocketPath、HookClient、AppLauncher、HumanHelpClient、MacControlClient、
+│                       MCP 协议处理（ask_human + Mac Control 工具）与配置安装器、
 │                       ProcessProbe、CLIPaths、AgentHookHandling、Hook 安装器
 ├── IntegrationKit/     AgentLeaseServer（UNIX socket）、AgentIntegrationService（ping/show/按 tool 路由）
 ├── KeepAwakeFeature/   KeepAwakeTool、AwakeController、AwakePanelView、KeepAwakeMainView、KeepAwakeSettingsView
 ├── HumanFeature/       HumanHelpTool、HumanHelpController、HumanHelpWindowController、HumanHelpViews、HumanHelpLayout
+├── MacControlFeature/  MacControlTool、MacControlController、MacControlViews
 ├── AgentsFeature/      AgentsTool、AgentIntegrationsController、AgentsPopoverView、AgentsMainView
 ├── AgentHelperCLI/     可执行目标 agenthelper（main.swift、CLI.swift、MCPServer.swift）
 └── AgentHelperApp/     AppKit 入口、AppDelegate、AppEnvironment（组合根）、ShellController、ShellViews、
                         StatusItemController、FloatingStatusController、MainWindowController、
                         SettingsWindowController、WindowPlacement
-Tests/                  AppCoreTests / AgentHookKitTests / IntegrationKitTests / KeepAwakeFeatureTests / HumanFeatureTests
+Tests/                  AppCoreTests / AgentHookKitTests / IntegrationKitTests / KeepAwakeFeatureTests / HumanFeatureTests / MacControlFeatureTests
 App/                    Info.plist、zh-Hans.lproj/Localizable.strings
 Scripts/                bundle.sh、run.sh、test.sh、make-icon.swift
 Artwork/                AppIcon.png（1024 源图）
@@ -206,6 +241,7 @@ docs/                   DESIGN.md、AGENT-HOOKS.md
 - 登录项启动不弹主窗口依赖 `keyAELaunchedAsLogInItem` Apple Event 标志（标准机制，但未做真实注销登录测试）。
 - 隐藏菜单栏图标后没有托盘入口：恢复请用 `agenthelper menubar show`、`open agenthelper://settings` 或运行 `agenthelper settings`。
 - 状态悬浮窗显示在主屏幕；多显示器/跨屏拖动未独立处理。Dock 图标区域没有免权限的公开 API，Dock 左右位置采用 48pt 图标瓦片横向排列（1–3 个瓦片可适配 1280pt 屏约 190pt 的空白区；4 个以上同时活跃时可能贴近 Dock 图标）。· 各 Agent 的瓦片 logo 为自绘的辨识图形/字形（pi=π、Codex=`</>`、OpenCode=`{}`、Claude=`*`），未内置官方素材。
+- Mac Control：本机实测单显示器（1280×832 pt @2x）下窗口/区域/整屏截图、AX 操作与输入均可用；多显示器区域截图/坐标映射未真机验证（区域会选交集最大的显示器并钳制）。最小化窗口不可截（会提示先恢复）。点击仅支持左/右、1–3 连击，不支持拖拽/滚轮；`press_key` 使用 US 键盘布局的虚拟键码，按物理键位映射，非 US 布局字符请改用 `type_text`；快捷键需要目标应用有对应菜单/响应者（如 Cmd+A 依赖标准编辑菜单）。Mac Control 的模拟输入默认关闭；`agenthelper.app` 需要单独授予屏幕录制、辅助功能与事件发送权限（ad-hoc 重签名后可能需重新授权）。多显示器坐标/区域截图尚未实测。
 - 未做通知点击跳转、全局热键、自动更新、公证/DMG。
 
 ## 开发约定

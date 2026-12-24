@@ -5,7 +5,9 @@ import Foundation
 import HumanFeature
 import IntegrationKit
 import KeepAwakeFeature
+import MacControlFeature
 import PowerKit
+import ScreenKit
 import ToolKit
 
 /// Composition root: builds the shared services, the tools and the shell state.
@@ -23,6 +25,8 @@ final class AppEnvironment {
     let humanWindowController: HumanHelpWindowController
     let humanTool: HumanHelpTool
     let agentsTool: AgentsTool
+    let macControlController: MacControlController
+    let macControlTool: MacControlTool
     let registry: ToolRegistry
     let selection: ToolSelection
     let driver: IOPMAssertionDriver
@@ -76,12 +80,20 @@ final class AppEnvironment {
         let humanTool = HumanHelpTool(controller: humanController)
         self.humanTool = humanTool
 
-        self.registry = ToolRegistry(tools: [keepAwakeTool, humanTool, agentsTool])
+        // Mac Control: window/process inspection, screenshots and input.
+        let macControlDriver = SystemMacControl()
+        let macControlController = MacControlController(driver: macControlDriver, settings: settings)
+        self.macControlController = macControlController
+        let macControlTool = MacControlTool(controller: macControlController)
+        self.macControlTool = macControlTool
+
+        self.registry = ToolRegistry(tools: [keepAwakeTool, humanTool, agentsTool, macControlTool])
         self.selection = ToolSelection(selectedToolID: keepAwakeTool.id)
         self.shellController = ShellController(launchAtLogin: LaunchAtLoginService())
 
         integration.registerHandler(toolID: keepAwakeTool.id, handler: keepAwakeTool)
         integration.registerHandler(toolID: humanTool.id, handler: humanTool)
+        integration.registerHandler(toolID: macControlTool.id, handler: macControlTool)
     }
 
     func start() {

@@ -18,6 +18,8 @@ public struct IPCRequest: Codable, Sendable, Equatable {
     public var action: String?
     public var requestID: String?
     public var humanRequest: HumanHelpRequest?
+    // Mac-control IPC (`op == "control"`).
+    public var macControl: MacControlRequest?
 
     public init(
         v: Int = 1,
@@ -31,7 +33,8 @@ public struct IPCRequest: Codable, Sendable, Equatable {
         ts: Double? = nil,
         action: String? = nil,
         requestID: String? = nil,
-        humanRequest: HumanHelpRequest? = nil
+        humanRequest: HumanHelpRequest? = nil,
+        macControl: MacControlRequest? = nil
     ) {
         self.v = v
         self.op = op
@@ -45,6 +48,7 @@ public struct IPCRequest: Codable, Sendable, Equatable {
         self.action = action
         self.requestID = requestID
         self.humanRequest = humanRequest
+        self.macControl = macControl
     }
 
     public static func ping() -> IPCRequest {
@@ -58,19 +62,22 @@ public struct IPCResponse: Codable, Sendable, Equatable {
     public var version: String?
     public var error: String?
     public var humanHelp: HumanHelpStatus?
+    public var macControl: MacControlResult?
 
     public init(
         ok: Bool,
         need: String? = nil,
         version: String? = nil,
         error: String? = nil,
-        humanHelp: HumanHelpStatus? = nil
+        humanHelp: HumanHelpStatus? = nil,
+        macControl: MacControlResult? = nil
     ) {
         self.ok = ok
         self.need = need
         self.version = version
         self.error = error
         self.humanHelp = humanHelp
+        self.macControl = macControl
     }
 }
 

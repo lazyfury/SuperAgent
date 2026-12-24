@@ -46,10 +46,24 @@ struct AgentHelperMCPHandlerTests {
 
         let list = send(handler, ["jsonrpc": "2.0", "id": "a", "method": "tools/list"])
         let tools = (list["result"] as? [String: Any])?["tools"] as? [[String: Any]]
-        #expect(tools?.count == 1)
+        let names = tools?.compactMap { $0["name"] as? String } ?? []
+        let expectedControlTools = [
+            "list_apps", "list_processes", "list_windows", "screen_info", "permissions",
+            "capture_screen", "capture_window", "capture_region", "ui_elements",
+            "focus_window", "move_resize_window", "minimize_window", "ax_press",
+            "click", "type_text", "press_key",
+        ]
+        #expect(tools?.count == expectedControlTools.count + 1)
         #expect(tools?.first?["name"] as? String == "ask_human")
-        let schema = tools?.first?["inputSchema"] as? [String: Any]
-        #expect((schema?["required"] as? [String]) == ["message"])
+        for name in expectedControlTools {
+            #expect(names.contains(name))
+        }
+        let askSchema = tools?.first?["inputSchema"] as? [String: Any]
+        #expect((askSchema?["required"] as? [String]) == ["message"])
+
+        let regionTool = tools?.first(where: { ($0["name"] as? String) == "capture_region" })
+        let regionSchema = regionTool?["inputSchema"] as? [String: Any]
+        #expect((regionSchema?["required"] as? [String]) == ["x", "y", "width", "height"])
 
         let ping = send(handler, ["jsonrpc": "2.0", "id": 2, "method": "ping"])
         #expect(ping["result"] != nil)
@@ -150,7 +164,190 @@ struct AgentHelperMCPHandlerTests {
     }
 }
 
+struct MacControlMCPTests {
+    private final class ControlBox {
+        var requests: [MacControlRequest] = []
+        var result: MacControlResult = .success(.object(["count": .number(2)]))
+    }
+
+    private func makeHandler(_ box: ControlBox) -> AgentHelperMCPHandler {
+        AgentHelperMCPHandler(
+            ask: { _ in HumanHelpClient.Result(error: "unused") },
+            control: { request in
+                box.requests.append(request)
+                return box.result
+            }
+        )
+    }
+
+    @Test func mapsToolArgumentsToControlRequests() {
+        let box = ControlBox()
+        let handler = makeHandler(box)
+        _ = send(handler, [
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": ["protocolVersion": "2024-11-05"],
+        ])
+
+        let windows = send(handler, [
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": [
+                "name": "list_windows",
+                "arguments": ["app": "Safari", "pid": 42, "title": "Docs", "all": true, "limit": 5],
+            ],
+        ])
+        let request = box.requests.last
+        #expect(request?.action == "list_windows")
+        #expect(request?.app == "Safari")
+        #expect(request?.pid == 42)
+        #expect(request?.title == "Docs")
+        #expect(request?.all == true)
+        #expect(request?.limit == 5)
+        let windowResult = windows["result"] as? [String: Any]
+        #expect(windowResult?["isError"] as? Bool == false)
+        let windowText = (windowResult?["content"] as? [[String: Any]])?.first?["text"] as? String
+        #expect(windowText?.contains("\"count\":2") == true)
+        let structured = windowResult?["structuredContent"] as? [String: Any]
+        #expect(structured?["count"] as? Int == 2)
+
+        let region = send(handler, [
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": [
+                "name": "capture_region",
+                "arguments": ["x": 100.5, "y": 50, "width": 400, "height": 300],
+            ],
+        ])
+        #expect(box.requests.last?.action == "capture_region")
+        #expect(box.requests.last?.x == 100.5)
+        #expect(box.requests.last?.y == 50)
+        #expect(box.requests.last?.width == 400)
+        #expect(box.requests.last?.height == 300)
+        #expect((region["result"] as? [String: Any])?["isError"] as? Bool == false)
+
+        _ = send(handler, [
+            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": [
+                "name": "ax_press",
+                "arguments": ["window_id": 7, "path": [0, 2], "role": "button", "title": "Save"],
+            ],
+        ])
+        #expect(box.requests.last?.action == "ax_press")
+        #expect(box.requests.last?.windowID == 7)
+        #expect(box.requests.last?.path == [0, 2])
+        #expect(box.requests.last?.role == "button")
+        #expect(box.requests.last?.title == "Save")
+
+        _ = send(handler, [
+            "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+            "params": [
+                "name": "press_key",
+                "arguments": ["key": "cmd+shift+a", "modifiers": ["alt"]],
+            ],
+        ])
+        #expect(box.requests.last?.action == "press_key")
+        #expect(box.requests.last?.key == "cmd+shift+a")
+        #expect(box.requests.last?.modifiers == ["alt"])
+
+        _ = send(handler, [
+            "jsonrpc": "2.0", "id": 6, "method": "tools/call",
+            "params": ["name": "click", "arguments": ["x": 12, "y": 34, "button": "right", "count": 2]],
+        ])
+        #expect(box.requests.last?.action == "click")
+        #expect(box.requests.last?.button == "right")
+        #expect(box.requests.last?.count == 2)
+    }
+
+    @Test func invalidRequiredArgumentsAndUnknownTools() {
+        let box = ControlBox()
+        let handler = makeHandler(box)
+        _ = send(handler, [
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": ["protocolVersion": "2024-11-05"],
+        ])
+
+        let missingWindow = send(handler, [
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": ["name": "capture_window", "arguments": [:]],
+        ])
+        let missingResult = missingWindow["result"] as? [String: Any]
+        #expect(missingResult?["isError"] as? Bool == true)
+        let missingText = (missingResult?["content"] as? [[String: Any]])?.first?["text"] as? String
+        #expect(missingText?.contains("window_id") == true)
+        #expect(box.requests.isEmpty)
+
+        let badType = send(handler, [
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": ["name": "click", "arguments": ["x": "left", "y": 10]],
+        ])
+        #expect(((badType["result"] as? [String: Any])?["isError"] as? Bool) == true)
+        #expect(box.requests.isEmpty)
+
+        let unknown = send(handler, [
+            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": ["name": "does_not_exist", "arguments": [:]],
+        ])
+        #expect((unknown["error"] as? [String: Any])?["code"] as? Int == -32602)
+
+        let missingPath = send(handler, [
+            "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+            "params": ["name": "ax_press", "arguments": ["window_id": 1]],
+        ])
+        #expect(((missingPath["result"] as? [String: Any])?["isError"] as? Bool) == true)
+        #expect(box.requests.isEmpty)
+    }
+
+    @Test func controlFailureReturnsToolError() {
+        let box = ControlBox()
+        box.result = .failure("Input control is disabled.")
+        let handler = makeHandler(box)
+        _ = send(handler, [
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": ["protocolVersion": "2024-11-05"],
+        ])
+        let response = send(handler, [
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": ["name": "click", "arguments": ["x": 1, "y": 2]],
+        ])
+        let result = response["result"] as? [String: Any]
+        #expect(result?["isError"] as? Bool == true)
+        let text = (result?["content"] as? [[String: Any]])?.first?["text"] as? String
+        #expect(text?.contains("Input control is disabled") == true)
+        #expect(box.requests.count == 1)
+    }
+}
+
 struct HumanHelpIPCEncodingTests {
+    @Test func macControlFieldsRoundTrip() throws {
+        let request = IPCRequest(
+            op: "control",
+            tool: "mac-control",
+            macControl: MacControlRequest(
+                action: "click",
+                x: 10.5,
+                y: 20,
+                button: "left",
+                count: 2
+            )
+        )
+        let line = try IPCCodec.encodeLine(request)
+        #expect(IPCCodec.decode(IPCRequest.self, from: line) == request)
+
+        let response = IPCResponse(
+            ok: true,
+            version: AppInfo.version,
+            macControl: .success(.object(["clicked": .bool(true), "x": .number(10.5)]))
+        )
+        let responseLine = try IPCCodec.encodeLine(response)
+        #expect(IPCCodec.decode(IPCResponse.self, from: responseLine) == response)
+    }
+
+    @Test func macControlResultDecodesFailure() throws {
+        let json = Data("{\"ok\":false,\"error\":\"nope\"}".utf8)
+        let result = try JSONDecoder().decode(MacControlResult.self, from: json)
+        #expect(!result.ok)
+        #expect(result.error == "nope")
+        #expect(result.data == nil)
+    }
+
     @Test func humanFieldsRoundTrip() throws {
         let request = IPCRequest(
             op: "human",
