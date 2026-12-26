@@ -271,6 +271,9 @@ struct InstallerTests {
         #expect(content.contains("session_shutdown"))
         #expect(content.contains("tool_execution_start"))
         #expect(content.contains("tool_execution_end"))
+        #expect(content.contains("tool_result"))
+        #expect(content.contains("MAX_BASH_CHARS"))
+        #expect(content.contains("tool-output"))
         #expect(!content.contains("agent_end"))
         #expect(installer.status(cliPath: "/fake path/keepawake", home: home).state == .installed)
         #expect(installer.status(cliPath: "/other/keepawake", home: home).state == .notInstalled)
@@ -634,5 +637,64 @@ struct LegacyHookMigrationTests {
         let stale = installer.status(cliPath: "/elsewhere/agenthelper", home: home)
         #expect(stale.state == .notInstalled)
         #expect(stale.detail != nil)
+    }
+}
+
+struct SocketIOTimeoutTests {
+    @Test func readLineWaitsPastPollInterval() throws {
+        var fds: [Int32] = [0, 0]
+        #expect(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0)
+        defer {
+            close(fds[0])
+            close(fds[1])
+        }
+        let writer = Thread {
+            Thread.sleep(forTimeInterval: 1.15)
+            _ = SocketIO.writeAll(fd: fds[1], data: Data("late reply\n".utf8))
+            close(fds[1])
+        }
+        writer.start()
+        let reply = SocketIO.readLine(fd: fds[0], timeoutMs: 2500, maxBytes: 1024)
+        let text = reply.map { String(decoding: $0, as: UTF8.self) }
+        #expect(text?.contains("late reply") == true)
+    }
+}
+
+struct SocketIOWriteAllTests {
+    @Test func writeAllHandlesLargePayloadOnNonBlockingSocket() throws {
+        var fds: [Int32] = [0, 0]
+        #expect(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0)
+        defer {
+            close(fds[0])
+            close(fds[1])
+        }
+        let flags = fcntl(fds[0], F_GETFL, 0)
+        _ = fcntl(fds[0], F_SETFL, flags | O_NONBLOCK)
+
+        let payload = Data(repeating: 0x41, count: 512 * 1024)
+        final class Box: @unchecked Sendable { var received = Data(); var failed = false }
+        let box = Box()
+        let group = DispatchGroup()
+        group.enter()
+        DispatchQueue.global().async {
+            while box.received.count < payload.count {
+                var buffer = [UInt8](repeating: 0, count: 8192)
+                let n = read(fds[1], &buffer, buffer.count)
+                if n > 0 {
+                    box.received.append(buffer, count: n)
+                } else if n < 0 && errno == EINTR {
+                    continue
+                } else {
+                    box.failed = true
+                    break
+                }
+            }
+            group.leave()
+        }
+        let ok = SocketIO.writeAll(fd: fds[0], data: payload)
+        #expect(ok)
+        #expect(group.wait(timeout: .now() + 5) == .success)
+        #expect(box.received.count == payload.count)
+        #expect(!box.failed)
     }
 }

@@ -24,6 +24,9 @@ public enum MCPControlToolCatalog {
         "list_windows",
         "screen_info",
         "ui_elements",
+        "ocr_screen",
+        "ocr_window",
+        "ocr_region",
         "capture_screen",
         "capture_window",
         "capture_region",
@@ -44,140 +47,160 @@ public enum MCPControlToolCatalog {
         [
             tool(
                 "permissions",
-                "Check whether Agent Helper has Screen Recording, Accessibility and Post Events permissions. Calls that need a missing permission fail with a clear error.",
+                "Check Screen Recording, Accessibility and Post Events permission status.",
                 [:], []
             ),
             tool(
                 "list_apps",
-                "List running applications (pid, name, bundle id, path, activation policy, active/hidden flags).",
+                "List running apps (pid, name, bundle id, path, activation policy, active/hidden).",
                 [
-                    "query": str("Optional case-insensitive filter on app name, bundle id or path."),
-                    "limit": integer("Maximum apps to return (1-500, default 150)."),
+                    "query": str("Case-insensitive filter on app name/bundle id/path."),
+                    "limit": integer("Max apps (1-500, default 150)."),
                 ], []
             ),
             tool(
                 "list_processes",
-                "List running processes (pid, ppid, name, executable path). Useful for finding agent/CLI processes without windows.",
+                "List processes (pid, ppid, name, executable path).",
                 [
-                    "query": str("Optional case-insensitive filter on process name or path."),
-                    "limit": integer("Maximum processes to return (1-500, default 150)."),
+                    "query": str("Case-insensitive filter on process name/path."),
+                    "limit": integer("Max processes (1-500, default 150)."),
                 ], []
             ),
             tool(
                 "list_windows",
-                "List windows with window_id, pid, app, title, screen-point bounds (top-left origin) and layer. Defaults to normal on-screen layer-0 windows; pass all=true for every window including off-screen/panels. Use window_id with capture_window and window actions, or bounds for click coordinates.",
+                "List windows (window_id, pid, app, title, screen-point bounds, layer). Default: normal layer-0 on-screen windows; all=true includes panels/off-screen. Use window_id with capture/OCR/window actions.",
                 [
-                    "app": str("Filter by app name or bundle id (case-insensitive substring)."),
-                    "pid": integer("Filter by owning process id."),
-                    "title": str("Filter by window title (case-insensitive substring)."),
-                    "all": bool("Include all layers and off-screen windows (default false)."),
-                    "limit": integer("Maximum windows to return (1-500, default 100)."),
+                    "app": str("Filter by app name or bundle id substring."),
+                    "pid": integer("Filter by owning pid."),
+                    "title": str("Filter by title substring."),
+                    "all": bool("Include all layers/off-screen (default false)."),
+                    "limit": integer("Max windows (1-500, default 100)."),
                 ], []
             ),
             tool(
                 "screen_info",
-                "Get display frames and scales, visible frames, cursor position, primary display height and the frontmost app. All coordinates returned by this tool use screen points with a top-left origin on the primary display.",
+                "Display frames, scales, pixel sizes, cursor position and frontmost app. Coordinates are top-left screen points.",
                 [:], []
             ),
             tool(
                 "ui_elements",
-                "Read the accessibility (AX) element tree of a window: role, title, description, value, position/size, enabled, actions and `path` (child indexes from the window). Use the returned `path` with ax_press for reliable clicks on buttons, or coordinates with click. Requires Accessibility permission.",
+                "Read a window's AX tree: role, title, description, value, bounds, enabled, actions, path. Use path with ax_press; prefer over coordinate clicks. Needs Accessibility permission.",
                 [
-                    "window_id": integer("Window id from list_windows (required)."),
-                    "max_depth": integer("Tree depth to traverse (1-8, default 4)."),
-                    "limit": integer("Maximum elements to return (1-500, default 120)."),
+                    "window_id": integer("Window id from list_windows."),
+                    "max_depth": integer("Tree depth 1-8 (default 4)."),
+                    "limit": integer("Max elements 1-500 (default 120)."),
                 ], ["window_id"]
+            ),
+            tool(
+                "ocr_screen",
+                "OCR screen text via Vision (plain text, no image file; cheaper than screenshots). Default accurate, truncated to max_chars. Prefer ocr_window/ocr_region. boxes=true adds screen-point line boxes. Needs Screen Recording.",
+                ocrProperties([
+                    "display": integer("Display id from screen_info (default main)."),
+                ]), []
+            ),
+            tool(
+                "ocr_window",
+                "OCR a window's text via Vision (plain text, no image; works when covered; minimized must be restored first). Prefer this over capture_window. boxes=true adds screen-point boxes. Needs Screen Recording.",
+                ocrProperties([
+                    "window_id": integer("Window id from list_windows."),
+                ]), ["window_id"]
+            ),
+            tool(
+                "ocr_region",
+                "OCR a screen region via Vision. x/y/width/height are screen points (top-left origin), clamped to the display. Plain text by default; boxes=true adds line boxes. Needs Screen Recording.",
+                ocrProperties([
+                    "x": number("Left edge in screen points."),
+                    "y": number("Top edge in screen points."),
+                    "width": number("Width in points (> 0)."),
+                    "height": number("Height in points (> 0)."),
+                ]), ["x", "y", "width", "height"]
             ),
             tool(
                 "capture_screen",
-                "Capture a full display as a PNG (default: main display). Returns the saved file path plus pixel/point dimensions. Requires Screen Recording permission. Screenshots are Retina pixels: divide pixel coordinates by the display scale from screen_info before using them as screen points.",
-                [
-                    "display": integer("Optional display id from screen_info; defaults to the main display."),
-                ], []
+                "Screenshot a display to file. Default JPEG q0.8, tier m (1280px long edge, ~150-250KB). Returns path, pixel size, frame and pixel_to_point (pixel * value = screen points). Use ocr_* first for text; full/png only when detail is critical. Needs Screen Recording.",
+                captureOptionProperties([
+                    "display": integer("Display id from screen_info (default main)."),
+                ]), []
             ),
             tool(
                 "capture_window",
-                "Capture a single window as a PNG by window_id (works even when the window is covered by other windows; minimized windows must be restored first). Returns path, pixel dimensions and the window frame. Requires Screen Recording permission.",
-                [
-                    "window_id": integer("Window id from list_windows (required)."),
-                ], ["window_id"]
+                "Screenshot a window to file (works when covered; minimized must be restored first). Default JPEG q0.8, tier m. Returns path, pixel size, frame and pixel_to_point. Prefer ocr_window for text. Needs Screen Recording.",
+                captureOptionProperties([
+                    "window_id": integer("Window id from list_windows."),
+                ]), ["window_id"]
             ),
             tool(
                 "capture_region",
-                "Capture a screen region as a PNG. x/y/width/height are screen points with a top-left origin (same coordinate space as list_windows bounds and click). The region is clamped to the display it intersects most. Returns the file path and actual captured region. Requires Screen Recording permission.",
-                [
-                    "x": number("Left edge in screen points (required)."),
-                    "y": number("Top edge in screen points (required)."),
-                    "width": number("Region width in points (> 0, required)."),
-                    "height": number("Region height in points (> 0, required)."),
-                ], ["x", "y", "width", "height"]
+                "Screenshot a screen region to file. x/y/width/height are screen points (top-left origin), clamped to the display. Default JPEG q0.8, tier m. Returns path, pixel size, region and pixel_to_point. Needs Screen Recording.",
+                captureOptionProperties([
+                    "x": number("Left edge in screen points."),
+                    "y": number("Top edge in screen points."),
+                    "width": number("Width in points (> 0)."),
+                    "height": number("Height in points (> 0)."),
+                ]), ["x", "y", "width", "height"]
             ),
             tool(
                 "focus_window",
-                "Bring a window to the front: activates its owning app, raises the window and makes it main/focused. Requires Accessibility permission.",
-                [
-                    "window_id": integer("Window id from list_windows (required)."),
-                ], ["window_id"]
+                "Activate the owning app and raise/focus the window. Needs Accessibility.",
+                ["window_id": integer("Window id from list_windows.")], ["window_id"]
             ),
             tool(
                 "move_resize_window",
-                "Move and/or resize a window to the given screen-point frame (top-left origin). Any subset of x/y/width/height may be provided. Returns the resulting frame. Requires Accessibility permission.",
+                "Move and/or resize a window (any subset of x/y/width/height; top-left screen points). Needs Accessibility.",
                 [
-                    "window_id": integer("Window id from list_windows (required)."),
-                    "x": number("New left edge in screen points."),
-                    "y": number("New top edge in screen points."),
-                    "width": number("New width in points (> 0)."),
-                    "height": number("New height in points (> 0)."),
+                    "window_id": integer("Window id from list_windows."),
+                    "x": number("New left edge in points."),
+                    "y": number("New top edge in points."),
+                    "width": number("New width (> 0)."),
+                    "height": number("New height (> 0)."),
                 ], ["window_id"]
             ),
             tool(
                 "minimize_window",
-                "Minimize or restore a window (minimized defaults to true). Requires Accessibility permission.",
+                "Minimize or restore a window (minimized default true). Needs Accessibility.",
                 [
-                    "window_id": integer("Window id from list_windows (required)."),
-                    "minimized": bool("true to minimize, false to restore (default true)."),
+                    "window_id": integer("Window id from list_windows."),
+                    "minimized": bool("true to minimize, false to restore."),
                 ], ["window_id"]
             ),
             tool(
                 "ax_press",
-                "Press an accessibility element (AXPress) inside a window without moving the mouse: target it by `path` (child indexes from ui_elements, preferred), `index`, or `role` (default AXButton) and `title`. Prefer this over raw coordinate clicks when possible. Requires Accessibility permission and that the user enabled agent input in Agent Helper settings.",
+                "Press an AX element without moving the mouse via path (preferred), index, or role/title. Needs Accessibility and agent input setting.",
                 [
-                    "window_id": integer("Window id from list_windows (required)."),
+                    "window_id": integer("Window id from list_windows."),
                     "path": [
                         "type": "array",
-                        "description": "Element path (child indexes from the window root) as returned by ui_elements.",
+                        "description": "Child-index path from ui_elements.",
                         "items": ["type": "integer"],
                     ],
-                    "index": integer("Element index returned by ui_elements (with default depth/limit)."),
-                    "role": str("AX role, e.g. AXButton (default AXButton when using title)."),
+                    "index": integer("Element index from ui_elements."),
+                    "role": str("AX role, e.g. AXButton (default when using title)."),
                     "title": str("Element title to match."),
                 ], ["window_id"]
             ),
             tool(
                 "click",
-                "Synthesize a mouse click at screen-point coordinates (top-left origin). Optional button left/right and click count 1-3. Coordinate-based: prefer ui_elements/ax_press for buttons when possible, and verify with a screenshot afterwards. Requires Accessibility/Post Events permission and the user-enabled input setting.",
+                "Click at screen-point x,y (button left/right, count 1-3). Prefer ax_press; verify with screenshot after acting. Needs input setting.",
                 [
-                    "x": number("Click X in screen points (required)."),
-                    "y": number("Click Y in screen points (required)."),
+                    "x": number("Click X in screen points."),
+                    "y": number("Click Y in screen points."),
                     "button": str("'left' (default) or 'right'."),
-                    "count": integer("Click count 1-3 (default 1)."),
+                    "count": integer("Clicks 1-3 (default 1)."),
                 ], ["x", "y"]
             ),
             tool(
                 "type_text",
-                "Type text into the focused control via synthetic Unicode keyboard events (up to 4000 characters). Click a field first if needed. Use press_key for shortcuts or Return. Requires the user-enabled input setting.",
-                [
-                    "text": str("Text to type (required, non-empty)."),
-                ], ["text"]
+                "Type Unicode text into the focused control (<=4000 chars). Click the field first if needed. Needs input setting.",
+                ["text": str("Text to type (non-empty).")], ["text"]
             ),
             tool(
                 "press_key",
-                "Press a key or key combo, e.g. key='return', key='tab', key='a', key='cmd+shift+a', or key='escape' with explicit modifiers ['cmd','shift']. Supported: letters, digits, return/enter, tab, space, escape, delete/backspace, forwarddelete, arrows, home/end/pageup/pagedown, f1-f12, punctuation, or keycode:36. Requires the user-enabled input setting.",
+                "Press a key/combo: e.g. 'return', 'tab', 'a', 'cmd+shift+a', 'escape', 'f1'..'f12', 'keycode:36'. Needs input setting.",
                 [
-                    "key": str("Key name, single character, combo like 'cmd+shift+a', or 'keycode:36' (required)."),
+                    "key": str("Key name, single char or combo like 'cmd+shift+a'."),
                     "modifiers": [
                         "type": "array",
-                        "description": "Optional modifier names: cmd/command, shift, alt/option, ctrl/control.",
+                        "description": "Optional modifiers: cmd/command, shift, alt/option, ctrl/control.",
                         "items": ["type": "string"],
                     ],
                 ], ["key"]
@@ -215,6 +238,13 @@ public enum MCPControlToolCatalog {
             request.display = try optionalUInt32(args, "display")
             request.maxDepth = try optionalInt(args, "max_depth")
             request.limit = try optionalInt(args, "limit")
+            request.tier = try optionalString(args, "tier")
+            request.maxEdge = try optionalInt(args, "max_edge")
+            request.format = try optionalString(args, "format")
+            request.quality = try optionalDouble(args, "quality")
+            request.level = try optionalString(args, "level")
+            request.boxes = try optionalBool(args, "boxes")
+            request.maxChars = try optionalInt(args, "max_chars")
         } catch let error as MCPControlRequestError {
             return .failure(error)
         } catch {
@@ -224,13 +254,13 @@ public enum MCPControlToolCatalog {
         // Required-argument checks mirror MacControlValidator for fast feedback
         // before paying for a socket round-trip.
         switch name {
-        case "capture_window", "focus_window", "move_resize_window", "minimize_window", "ui_elements":
+        case "capture_window", "ocr_window", "focus_window", "move_resize_window", "minimize_window", "ui_elements":
             guard request.windowID != nil else {
                 return .failure(.invalidArguments("'window_id' is required for \(name)."))
             }
-        case "capture_region":
+        case "capture_region", "ocr_region":
             guard request.x != nil, request.y != nil, request.width != nil, request.height != nil else {
-                return .failure(.invalidArguments("'x', 'y', 'width' and 'height' are required for capture_region."))
+                return .failure(.invalidArguments("'x', 'y', 'width' and 'height' are required for \(name)."))
             }
         case "click":
             guard request.x != nil, request.y != nil else {
@@ -274,6 +304,23 @@ public enum MCPControlToolCatalog {
                 "required": required,
             ] as [String: Any],
         ]
+    }
+
+    private static func captureOptionProperties(_ base: [String: Any]) -> [String: Any] {
+        var properties = base
+        properties["tier"] = str("'full'|'l'(1600)|'m'(1280,default)|'s'(1024)|'xs'(800) long edge.")
+        properties["max_edge"] = integer("Custom max long-edge px (64-6000); overrides tier.")
+        properties["format"] = str("'jpeg' (default) or 'png'.")
+        properties["quality"] = number("JPEG quality 0.1-1.0 (default 0.8).")
+        return properties
+    }
+
+    private static func ocrProperties(_ base: [String: Any]) -> [String: Any] {
+        var properties = base
+        properties["level"] = str("'accurate' (default) or 'fast'.")
+        properties["boxes"] = bool("Include line bounding boxes in screen points (adds tokens; default false).")
+        properties["max_chars"] = integer("Max text chars returned (200-50000, default 6000).")
+        return properties
     }
 
     private static func str(_ description: String) -> [String: Any] {

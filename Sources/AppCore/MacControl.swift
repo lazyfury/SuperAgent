@@ -12,6 +12,9 @@ public enum MacControlAction: String, Codable, Equatable, Sendable, CaseIterable
     case captureScreen = "capture_screen"
     case captureWindow = "capture_window"
     case captureRegion = "capture_region"
+    case ocrScreen = "ocr_screen"
+    case ocrWindow = "ocr_window"
+    case ocrRegion = "ocr_region"
     case focusWindow = "focus_window"
     case moveResizeWindow = "move_resize_window"
     case minimizeWindow = "minimize_window"
@@ -38,6 +41,17 @@ public enum MacControlAction: String, Codable, Equatable, Sendable, CaseIterable
             return false
         }
     }
+
+    public var isOCR: Bool {
+        switch self {
+        case .ocrScreen, .ocrWindow, .ocrRegion:
+            return true
+        default:
+            return false
+        }
+    }
+
+    public var requiresScreenCapture: Bool { isCapture || isOCR }
 
     public var requiresAccessibility: Bool {
         switch self {
@@ -75,6 +89,13 @@ public struct MacControlRequest: Codable, Equatable, Sendable {
     public var display: UInt32?
     public var maxDepth: Int?
     public var limit: Int?
+    public var tier: String?
+    public var maxEdge: Int?
+    public var format: String?
+    public var quality: Double?
+    public var level: String?
+    public var boxes: Bool?
+    public var maxChars: Int?
 
     public init(
         action: String,
@@ -99,7 +120,14 @@ public struct MacControlRequest: Codable, Equatable, Sendable {
         all: Bool? = nil,
         display: UInt32? = nil,
         maxDepth: Int? = nil,
-        limit: Int? = nil
+        limit: Int? = nil,
+        tier: String? = nil,
+        maxEdge: Int? = nil,
+        format: String? = nil,
+        quality: Double? = nil,
+        level: String? = nil,
+        boxes: Bool? = nil,
+        maxChars: Int? = nil
     ) {
         self.action = action
         self.windowID = windowID
@@ -124,6 +152,13 @@ public struct MacControlRequest: Codable, Equatable, Sendable {
         self.display = display
         self.maxDepth = maxDepth
         self.limit = limit
+        self.tier = tier
+        self.maxEdge = maxEdge
+        self.format = format
+        self.quality = quality
+        self.level = level
+        self.boxes = boxes
+        self.maxChars = maxChars
     }
 
     public init(action: MacControlAction, windowID: UInt32? = nil, pid: Int32? = nil) {
@@ -258,21 +293,86 @@ public enum MacControlValidator {
                 return .failure(MacControlValidationError("'path' must be a non-empty list of non-negative child indexes."))
             }
         }
+        if let quality = raw.quality, !quality.isFinite {
+            return .failure(MacControlValidationError("'quality' must be a finite number."))
+        }
 
         let windowActions: [MacControlAction] = [
-            .captureWindow, .focusWindow, .moveResizeWindow, .minimizeWindow, .uiElements, .axPress,
+            .captureWindow, .ocrWindow, .focusWindow, .moveResizeWindow, .minimizeWindow, .uiElements, .axPress,
         ]
         if windowActions.contains(action), raw.windowID == nil {
             return .failure(MacControlValidationError("'window_id' is required for \(action.rawValue)."))
         }
 
+        // Image output options (screenshots default to tier 'm' + JPEG q0.8).
+        let captureActions: [MacControlAction] = [.captureScreen, .captureWindow, .captureRegion]
+        if captureActions.contains(action) {
+            let tierRaw = raw.tier?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if let tierRaw, !tierRaw.isEmpty {
+                guard ImageSizeTier(rawValue: tierRaw) != nil else {
+                    let known = ImageSizeTier.allCases.map(\.rawValue).joined(separator: ", ")
+                    return .failure(MacControlValidationError("Unknown tier '\(raw.tier ?? "")'. Available: \(known)."))
+                }
+                request.tier = tierRaw
+            } else if raw.maxEdge == nil {
+                request.tier = ImageTranscoder.defaultTier.rawValue
+            }
+            if let maxEdge = raw.maxEdge {
+                guard (ImageTranscoder.minimumEdge...ImageTranscoder.maximumEdge).contains(maxEdge) else {
+                    return .failure(MacControlValidationError("'max_edge' must be between \(ImageTranscoder.minimumEdge) and \(ImageTranscoder.maximumEdge)."))
+                }
+                request.maxEdge = maxEdge
+            }
+            let formatRaw = raw.format?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if let formatRaw, !formatRaw.isEmpty {
+                switch formatRaw {
+                case "jpeg", "jpg": request.format = ImageOutputFormat.jpeg.rawValue
+                case "png": request.format = ImageOutputFormat.png.rawValue
+                default:
+                    return .failure(MacControlValidationError("'format' must be 'jpeg' or 'png'."))
+                }
+            } else {
+                request.format = ImageOutputFormat.jpeg.rawValue
+            }
+            if let quality = raw.quality {
+                guard (ImageTranscoder.minimumQuality...ImageTranscoder.maximumQuality).contains(quality) else {
+                    return .failure(MacControlValidationError("'quality' must be between \(ImageTranscoder.minimumQuality) and \(ImageTranscoder.maximumQuality)."))
+                }
+                request.quality = quality
+            } else {
+                request.quality = ImageTranscoder.defaultQuality
+            }
+        }
+
+        let ocrActions: [MacControlAction] = [.ocrScreen, .ocrWindow, .ocrRegion]
+        if ocrActions.contains(action) {
+            let levelRaw = raw.level?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if let levelRaw, !levelRaw.isEmpty {
+                guard levelRaw == "accurate" || levelRaw == "fast" else {
+                    return .failure(MacControlValidationError("'level' must be 'accurate' or 'fast'."))
+                }
+                request.level = levelRaw
+            } else {
+                request.level = "accurate"
+            }
+            request.boxes = raw.boxes ?? false
+            if let maxChars = raw.maxChars {
+                guard (OCRResultCapper.minimumMaxChars...OCRResultCapper.maximumMaxChars).contains(maxChars) else {
+                    return .failure(MacControlValidationError("'max_chars' must be between \(OCRResultCapper.minimumMaxChars) and \(OCRResultCapper.maximumMaxChars)."))
+                }
+                request.maxChars = maxChars
+            } else {
+                request.maxChars = OCRResultCapper.defaultMaxChars
+            }
+        }
+
         switch action {
-        case .captureRegion:
+        case .captureRegion, .ocrRegion:
             guard let width = raw.width, let height = raw.height, width > 0, height > 0 else {
-                return .failure(MacControlValidationError("'width' and 'height' must be positive for capture_region."))
+                return .failure(MacControlValidationError("'width' and 'height' must be positive for \(action.rawValue)."))
             }
             guard raw.x != nil, raw.y != nil else {
-                return .failure(MacControlValidationError("'x' and 'y' are required for capture_region."))
+                return .failure(MacControlValidationError("'x' and 'y' are required for \(action.rawValue)."))
             }
         case .click:
             guard raw.x != nil, raw.y != nil else {
@@ -313,7 +413,8 @@ public enum MacControlValidator {
                 request.role = "AX" + role.prefix(1).uppercased() + String(role.dropFirst())
             }
         case .captureScreen, .permissions, .listApps, .listProcesses, .listWindows,
-             .screenInfo, .captureWindow, .focusWindow, .minimizeWindow, .uiElements:
+             .screenInfo, .captureWindow, .ocrScreen, .ocrWindow,
+             .focusWindow, .minimizeWindow, .uiElements:
             break
         }
 
@@ -383,5 +484,70 @@ public enum MacScreenGeometry {
         let intersection = a.intersection(b)
         guard !intersection.isNull, !intersection.isEmpty else { return 0 }
         return intersection.width * intersection.height
+    }
+}
+
+
+/// Caps OCR result text to keep observation tokens bounded. Applied by the
+/// CLI/MCP client so it also works against an already-running app build.
+public enum OCRResultCapper {
+    public static let defaultMaxChars = 6000
+    public static let minimumMaxChars = 200
+    public static let maximumMaxChars = 50000
+
+    public static func capped(_ data: JSONValue, maxChars: Int) -> JSONValue {
+        guard let object = data.objectValue, let originalText = object["text"]?.stringValue else { return data }
+        let budget = min(max(maxChars, 1), maximumMaxChars)
+        if originalText.count <= budget { return data }
+        let originalLines = object["lines"]?.arrayValue
+        var keptTexts: [String] = []
+        var keptLines: [JSONValue] = []
+        var used = 0
+        var stopped = false
+
+        func append(_ text: String, line: JSONValue?) {
+            guard !stopped else { return }
+            let separator = keptTexts.isEmpty ? 0 : 1
+            if used + separator + text.count <= budget {
+                keptTexts.append(text)
+                if let line { keptLines.append(line) }
+                used += separator + text.count
+                return
+            }
+            if keptTexts.isEmpty {
+                let prefix = String(text.prefix(budget))
+                keptTexts.append(prefix)
+                if var lineObject = line?.objectValue {
+                    lineObject["text"] = .string(prefix)
+                    keptLines.append(.object(lineObject))
+                }
+            }
+            stopped = true
+        }
+
+        if let originalLines {
+            for line in originalLines {
+                let text = line.objectValue?["text"]?.stringValue ?? ""
+                append(text, line: line)
+                if stopped { break }
+            }
+        } else {
+            for part in originalText.split(separator: "\n", omittingEmptySubsequences: false) {
+                append(String(part), line: nil)
+                if stopped { break }
+            }
+        }
+        let newText = keptTexts.joined(separator: "\n")
+        if newText == originalText { return data }
+        var result = object
+        result["text"] = .string(newText)
+        result["truncated"] = .bool(true)
+        if originalLines != nil {
+            result["lines"] = .array(keptLines)
+            result["returned_lines"] = .number(Double(keptLines.count))
+        } else {
+            result["returned_lines"] = .number(Double(keptTexts.count))
+        }
+        return .object(result)
     }
 }

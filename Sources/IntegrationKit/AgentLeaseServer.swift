@@ -131,6 +131,14 @@ public final class AgentLeaseServer {
     private func handleConnection(_ fd: Int32) {
         defer { close(fd) }
 
+        // On macOS accepted sockets inherit O_NONBLOCK from the non-blocking
+        // listening socket. Responses can exceed the socket buffer (e.g. OCR
+        // boxes / large AX trees), so restore blocking mode for this connection.
+        let currentFlags = fcntl(fd, F_GETFL, 0)
+        if currentFlags >= 0 {
+            _ = fcntl(fd, F_SETFL, currentFlags & ~O_NONBLOCK)
+        }
+
         // A client that disappears before reading our reply must not raise
         // SIGPIPE (whose default disposition would terminate the app).
         var noSigPipe: Int32 = 1

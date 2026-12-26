@@ -174,8 +174,8 @@
 "Capture screen" = "截取屏幕";
 "No calls yet." = "暂无调用。";
 "How agents use it" = "Agent 如何使用";
-"The existing `agenthelper mcp` server exposes listing, UI inspection, screenshot and input tools: list_apps, list_processes, list_windows, screen_info, ui_elements, capture_screen, capture_window, capture_region, focus_window, move_resize_window, minimize_window, ax_press, click, type_text, press_key." = "现有的 `agenthelper mcp` 服务会提供查询、界面读取、截图与输入工具：list_apps、list_processes、list_windows、screen_info、ui_elements、capture_screen、capture_window、capture_region、focus_window、move_resize_window、minimize_window、ax_press、click、type_text、press_key。";
-"Coordinates are screen points with a top-left origin on the primary display. Screenshots are Retina pixels: divide by the display scale from screen_info before clicking. Captures are saved in %@ and older files are pruned automatically." = "坐标为主显示器左上角原点的屏幕点；截图是 Retina 像素，点击前请先除以 screen_info 中的缩放倍数。截图保存在 %@，过期文件会自动清理。";
+"The `agenthelper mcp` server exposes listing, UI inspection, OCR, screenshot and input tools: list_apps, list_processes, list_windows, screen_info, ui_elements, ocr_screen, ocr_window, ocr_region, capture_screen, capture_window, capture_region, focus_window, move_resize_window, minimize_window, ax_press, click, type_text, press_key." = "`agenthelper mcp` 服务会提供查询、界面读取、OCR、截图与输入工具：list_apps、list_processes、list_windows、screen_info、ui_elements、ocr_screen、ocr_window、ocr_region、capture_screen、capture_window、capture_region、focus_window、move_resize_window、minimize_window、ax_press、click、type_text、press_key。";
+"Coordinates are screen points with a top-left origin on the primary display. OCR returns screen-point boxes directly. Screenshots default to JPEG at tier m (1280px long edge); multiply saved-image pixel coordinates by pixel_to_point to get screen points. Captures are saved in %@ and older files are pruned automatically." = "坐标为主显示器左上角原点的屏幕点；OCR 直接返回屏幕点坐标框。截图默认使用 m 档（长边 1280px）JPEG，用图片像素坐标乘以 pixel_to_point 即得到屏幕点。截图保存在 %@，过期文件会自动清理。";
 "%d items" = "%d 项";
 "%d chars" = "%d 个字符";
 "Minimized" = "已最小化";

@@ -30,6 +30,8 @@ enum CLI {
             return runHuman(args)
         case "control":
             return runControl(args)
+        case "image":
+            return runImage(args)
         case "mcp":
             return runMCP(args)
         case "doctor":
@@ -477,6 +479,19 @@ enum CLI {
         request.count = intFlag("count")
         request.maxDepth = intFlag("max-depth")
         request.limit = intFlag("limit")
+        request.tier = flags["tier"]
+        request.maxEdge = intFlag("max-edge")
+        request.format = flags["format"]
+        request.quality = doubleFlag("quality")
+        request.level = flags["level"]
+        request.maxChars = intFlag("max-chars")
+        if let value = boolFlag("boxes") {
+            guard let bool = value else {
+                FileHandle.standardError.write(Data("control: --boxes must be true or false\n".utf8))
+                return 2
+            }
+            request.boxes = bool
+        }
         if let raw = flags["modifiers"], !raw.isEmpty {
             request.modifiers = raw
                 .split(whereSeparator: { $0 == "," || $0 == ";" })
@@ -526,9 +541,12 @@ enum CLI {
           list_windows [--app <name>] [--pid <pid>] [--title <text>] [--all] [--limit <n>]
           screen_info
           ui_elements --window-id <id> [--max-depth <1-8>] [--limit <n>]
-          capture_screen [--display <id>]
-          capture_window --window-id <id>
-          capture_region --x <pt> --y <pt> --width <pt> --height <pt>
+          ocr_screen [--display <id>] [--level accurate|fast] [--boxes] [--max-chars <n>]
+          ocr_window --window-id <id> [--level accurate|fast] [--boxes] [--max-chars <n>]
+          ocr_region --x <pt> --y <pt> --width <pt> --height <pt> [--level accurate|fast] [--boxes] [--max-chars <n>]
+          capture_screen [--display <id>] [--tier full|l|m|s|xs] [--max-edge <px>] [--format jpeg|png] [--quality <0.1-1.0>]
+          capture_window --window-id <id> [--tier ...] [--max-edge <px>] [--format jpeg|png] [--quality <0.1-1.0>]
+          capture_region --x <pt> --y <pt> --width <pt> --height <pt> [--tier ...] [--max-edge <px>] [--format jpeg|png] [--quality <0.1-1.0>]
           focus_window --window-id <id>
           move_resize_window --window-id <id> [--x <pt>] [--y <pt>] [--width <pt>] [--height <pt>]
           minimize_window --window-id <id> [--minimized true|false]
@@ -538,11 +556,160 @@ enum CLI {
           press_key --key <key|combo> [--modifiers cmd,shift]
 
         Coordinates are screen points with a top-left origin on the primary
-        display (same as list_windows bounds). Screenshots are saved as PNGs
-        and their path is printed in the JSON result. Click/type/ax_press need
-        "Allow agents to click, type and press keys" enabled in Agent Helper
+        display (same as list_windows bounds). OCR actions return plain text and
+        save no image; add --boxes (or boxes=true) for line bounding boxes in
+        screen points (default max 6000 chars). Screenshots default to JPEG q0.8
+        at tier m (1280px long edge); the result includes pixel_to_point for
+        mapping saved pixel coordinates back to screen points. Click/type/ax_press
+        need "Allow agents to click, type and press keys" enabled in Agent Helper
         settings. Prints a JSON object; exits 0 on success, 1 on failure.
         """)
+    }
+
+    // MARK: - image (resize helper)
+
+    /// Standalone image resize utility (no app/IPC needed).
+    private static func runImage(_ args: [String]) -> Int32 {
+        guard let sub = args.first, sub == "resize" else {
+            printImageUsage()
+            return 2
+        }
+        let (positionals, flags) = splitPositionalAndFlags(Array(args.dropFirst()))
+        guard let inputPath = positionals.first, !inputPath.isEmpty else {
+            printImageUsage()
+            return 2
+        }
+        let input = URL(fileURLWithPath: inputPath)
+
+        let tierRaw = (flags["tier"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let tier: ImageSizeTier
+        if tierRaw.isEmpty {
+            tier = ImageTranscoder.defaultTier
+        } else if let parsed = ImageSizeTier(rawValue: tierRaw) {
+            tier = parsed
+        } else {
+            FileHandle.standardError.write(Data("image: unknown --tier '\(tierRaw)' (full|l|m|s|xs)\n".utf8))
+            return 2
+        }
+
+        var maxEdge = tier.maxEdge
+        if let raw = flags["max-edge"], !raw.isEmpty {
+            guard let value = Int(raw), (ImageTranscoder.minimumEdge...ImageTranscoder.maximumEdge).contains(value) else {
+                FileHandle.standardError.write(Data("image: --max-edge must be between \(ImageTranscoder.minimumEdge) and \(ImageTranscoder.maximumEdge)\n".utf8))
+                return 2
+            }
+            maxEdge = value
+        }
+
+        var formatRaw = (flags["format"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if formatRaw.isEmpty, let out = flags["out"]?.lowercased(), out.hasSuffix(".png") {
+            formatRaw = "png"
+        }
+        let format: ImageOutputFormat
+        switch formatRaw {
+        case "", "jpeg", "jpg": format = .jpeg
+        case "png": format = .png
+        default:
+            FileHandle.standardError.write(Data("image: unknown --format '\(formatRaw)' (jpeg|png)\n".utf8))
+            return 2
+        }
+
+        var quality = ImageTranscoder.defaultQuality
+        if let raw = flags["quality"], !raw.isEmpty {
+            guard let value = Double(raw), value.isFinite,
+                  (ImageTranscoder.minimumQuality...ImageTranscoder.maximumQuality).contains(value) else {
+                FileHandle.standardError.write(Data("image: --quality must be between \(ImageTranscoder.minimumQuality) and \(ImageTranscoder.maximumQuality)\n".utf8))
+                return 2
+            }
+            quality = value
+        }
+
+        let tierLabel: String
+        if flags["max-edge"] != nil {
+            tierLabel = flags["tier"] != nil ? tier.rawValue : "custom"
+        } else {
+            tierLabel = tier.rawValue
+        }
+
+        let output: URL
+        if let out = flags["out"], !out.isEmpty {
+            output = URL(fileURLWithPath: out)
+        } else {
+            let suffix = maxEdge.map(String.init) ?? "full"
+            let base = input.deletingPathExtension()
+            output = base.deletingLastPathComponent()
+                .appendingPathComponent(base.lastPathComponent + "-" + suffix)
+                .appendingPathExtension(format.fileExtension)
+        }
+
+        let started = Date()
+        do {
+            let result = try ImageTranscoder.resizeFile(
+                input: input,
+                output: output,
+                maxEdge: maxEdge,
+                format: format,
+                quality: quality,
+                tierLabel: tierLabel
+            )
+            var pairs: [(String, JSONValue)] = [
+                ("path", .string(result.path)),
+                ("width", .number(Double(result.width))),
+                ("height", .number(Double(result.height))),
+                ("bytes", .number(Double(result.bytes))),
+                ("format", .string(result.format.rawValue)),
+                ("quality", .number((result.quality * 100).rounded() / 100)),
+                ("tier", .string(result.tier)),
+                ("duration_ms", .number(Double(Int((Date().timeIntervalSince(started) * 1000).rounded())))),
+            ]
+            if let edge = result.maxEdge { pairs.append(("max_edge", .number(Double(edge)))) }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            if let data = try? encoder.encode(JSONValue.object(Dictionary(uniqueKeysWithValues: pairs))),
+               let text = String(data: data, encoding: .utf8) {
+                print(text)
+            }
+            return 0
+        } catch {
+            FileHandle.standardError.write(Data("image: \(error.localizedDescription)\n".utf8))
+            return 1
+        }
+    }
+
+    private static func printImageUsage() {
+        print("""
+        USAGE
+          agenthelper image resize <input> [--tier full|l|m|s|xs | --max-edge <px>]
+                                          [--format jpeg|png] [--quality <0.1-1.0>] [--out <path>]
+
+        Standalone image scaling/transcoding helper (no running app required).
+        Defaults: --tier m (1280px long edge), --format jpeg, --quality 0.8.
+        Without --out, writes <input>-<edge>.<ext> next to the input file and
+        prints JSON with path, width, height, bytes and format.
+        """)
+    }
+
+    private static func splitPositionalAndFlags(_ args: [String]) -> ([String], [String: String]) {
+        var positionals: [String] = []
+        var flags: [String: String] = [:]
+        var index = 0
+        while index < args.count {
+            let arg = args[index]
+            if arg.hasPrefix("--") {
+                let key = String(arg.dropFirst(2))
+                if index + 1 < args.count, !args[index + 1].hasPrefix("--") {
+                    flags[key] = args[index + 1]
+                    index += 2
+                } else {
+                    flags[key] = ""
+                    index += 1
+                }
+            } else {
+                positionals.append(arg)
+                index += 1
+            }
+        }
+        return (positionals, flags)
     }
 
     // MARK: - mcp
@@ -792,7 +959,8 @@ enum CLI {
                                 [--x <pt> --y <pt> [--width <pt> --height <pt>]]
                                 [--timeout <seconds>] [--agent <name>]
           agenthelper human status --id <id> | cancel --id <id>
-          agenthelper control <action> [options]  Mac Control: windows, screenshots, input
+          agenthelper control <action> [options]  Mac Control: windows, OCR, screenshots, input
+          agenthelper image resize <input> [--tier ...] [--max-edge px] [--format jpeg|png] [--quality q] [--out path]
           agenthelper mcp                       run the MCP server on stdio (ask_human + Mac Control tools)
           agenthelper mcp status|install|uninstall [--agent pi|--all] [--json]
           agenthelper doctor

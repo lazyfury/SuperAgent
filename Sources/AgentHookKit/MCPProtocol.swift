@@ -28,11 +28,8 @@ public final class AgentHelperMCPHandler {
     public static let toolName = "ask_human"
 
     public static let toolDescription = """
-    Ask the human for manual help — for example to click through a test flow, inspect a UI, verify a result, grant a permission, or do anything that needs hands or eyes on this Mac. \
-    Agent Helper displays a floating instruction card near the target screen position (highlighting the target point or region) and waits until the human clicks Done or Cancel. \
-    Always give concrete, actionable instructions in the human's language. \
-    Pass x/y (and optionally width/height) in screen points with a top-left origin on the primary display to point at the exact location; divide screenshot pixel coordinates by 2 on Retina displays. \
-    Returns JSON: {"status":"completed"|"cancelled"|"timedOut","request_id":"…","human_note":"…"}.
+    Ask the human for hands-on help (click, verify, inspect UI) via a floating guidance card at a screen-point target (x/y, optional width/height top-left origin; use pixel_to_point from captures for image pixels). \
+    Give concrete instructions in the human's language. Waits for Done/Cancel. Returns JSON: {"status":"completed"|"cancelled"|"timedOut","request_id":"…","human_note":"…"}.
     """
 
     public static var toolInputSchema: [String: Any] {
@@ -107,7 +104,7 @@ public final class AgentHelperMCPHandler {
                     "name": CLIPaths.mcpServerName,
                     "version": AppInfo.version,
                 ],
-                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen — Agent Helper shows a floating guidance card at the target location. Use the Mac Control tools (list_windows, capture_window, capture_region, ui_elements, click, type_text, press_key, …) to inspect screenshots and drive this Mac when authorized; prefer ax_press over coordinate clicks when possible.",
+                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen — Agent Helper shows a floating guidance card at the target location. For Mac Control: start with list_windows / screen_info / ui_elements; to read screen text use ocr_window / ocr_screen / ocr_region first (plain text by default, cheapest in tokens; pass boxes=true for screen-point boxes); only call capture_window / capture_screen / capture_region (default tier 'm' = 1280px JPEG, use pixel_to_point for coordinates) when you need visual layout/icons or to verify after acting; prefer ax_press over coordinate clicks when possible. Screenshots/OCR require Screen Recording permission; input actions require the user-enabled input setting.",
             ]
             return encodeResult(id: id, result: result)
 

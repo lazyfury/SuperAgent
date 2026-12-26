@@ -12,34 +12,67 @@ struct CapturedImage: Sendable {
     let height: Int
 }
 
-/// Keeps screenshots within a sane size (6k on the long edge) while
-/// preserving the requested aspect ratio.
-nonisolated func clampedPixelSize(width: CGFloat, height: CGFloat) -> (width: Int, height: Int) {
-    let maxEdge: CGFloat = 6000
-    var pixelWidth = max(1, Int(width.rounded()))
-    var pixelHeight = max(1, Int(height.rounded()))
-    let longest = max(pixelWidth, pixelHeight)
-    if CGFloat(longest) > maxEdge {
-        let factor = maxEdge / CGFloat(longest)
-        pixelWidth = max(1, Int((CGFloat(pixelWidth) * factor).rounded()))
-        pixelHeight = max(1, Int((CGFloat(pixelHeight) * factor).rounded()))
+/// Short-lived cache for `SCShareableContent` enumeration (12–16 ms per call).
+final class ShareableContentCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cached: (content: SCShareableContent, date: Date)?
+    private let maxAge: TimeInterval
+
+    init(maxAge: TimeInterval = 1.0) {
+        self.maxAge = maxAge
     }
-    return (pixelWidth, pixelHeight)
+
+    func content() async throws -> SCShareableContent {
+        if let hit = lock.withLock({ () -> SCShareableContent? in
+            guard let cached, Date().timeIntervalSince(cached.date) < maxAge else { return nil }
+            return cached.content
+        }) {
+            return hit
+        }
+
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        lock.withLock { cached = (content, Date()) }
+        return content
+    }
+
+    func invalidate() {
+        lock.withLock { cached = nil }
+    }
 }
 
-nonisolated func makePNGData(from image: CGImage) -> Data? {
-    let data = NSMutableData()
-    guard let destination = CGImageDestinationCreateWithData(
-        data,
-        UTType.png.identifier as CFString,
-        1,
-        nil
-    ) else {
-        return nil
+/// Resolved image output options for one capture request.
+struct CaptureOutputOptions: Sendable {
+    let tier: String
+    let maxEdge: Int?
+    let format: ImageOutputFormat
+    let quality: Double
+
+    init(_ request: MacControlRequest) {
+        let tierRaw = request.tier ?? ImageTranscoder.defaultTier.rawValue
+        if let explicitEdge = request.maxEdge {
+            self.maxEdge = explicitEdge
+            self.tier = request.tier ?? "custom"
+        } else {
+            self.maxEdge = ImageSizeTier(rawValue: tierRaw)?.maxEdge
+            self.tier = tierRaw
+        }
+        self.format = ImageOutputFormat(rawValue: request.format ?? "") ?? .jpeg
+        self.quality = request.quality ?? ImageTranscoder.defaultQuality
     }
-    CGImageDestinationAddImage(destination, image, nil)
-    guard CGImageDestinationFinalize(destination) else { return nil }
-    return data as Data
+}
+
+/// Keeps screenshots within a sane size (max edge / 6k safety cap) while
+/// preserving the requested aspect ratio.
+nonisolated func clampedPixelSize(width: CGFloat, height: CGFloat, maxEdge: Int? = nil) -> (width: Int, height: Int) {
+    ImageTranscoder.fittedSize(
+        width: max(1, Int(width.rounded())),
+        height: max(1, Int(height.rounded())),
+        maxEdge: maxEdge
+    )
+}
+
+nonisolated func makeImageData(from image: CGImage, options: CaptureOutputOptions) -> Data? {
+    ImageTranscoder.encode(image, format: options.format, quality: options.quality)
 }
 
 extension SystemMacControl {
@@ -62,17 +95,21 @@ extension SystemMacControl {
             return .failure("Display \(request.display ?? 0) was not found. Use screen_info to list display ids.")
         }
 
+        let options = CaptureOutputOptions(request)
         let scale = max(1, descriptor.scale)
+        let frame = descriptor.topLeftFrame
         let dimensions = clampedPixelSize(
-            width: descriptor.topLeftFrame.width * scale,
-            height: descriptor.topLeftFrame.height * scale
+            width: frame.width * scale,
+            height: frame.height * scale,
+            maxEdge: options.maxEdge
         )
         let displayID = descriptor.displayID
         let outputWidth = dimensions.width
         let outputHeight = dimensions.height
+        let contentCache = self.contentCache
         do {
             let captured = try runSyncCapture { () -> CapturedImage in
-                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+                let content = try await contentCache.content()
                 let scDisplay: SCDisplay?
                 if let match = content.displays.first(where: { $0.displayID == displayID }) {
                     scDisplay = match
@@ -91,19 +128,26 @@ extension SystemMacControl {
                 config.showsCursor = false
                 config.capturesAudio = false
                 let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-                guard let data = makePNGData(from: image) else {
-                    throw MacControlDriverError("Could not encode the screenshot as PNG.")
+                guard let data = makeImageData(from: image, options: options) else {
+                    throw MacControlDriverError("Could not encode the screenshot as \(options.format.label.uppercased()).")
                 }
                 return CapturedImage(data: data, width: image.width, height: image.height)
             }
-            let saved = try saveCapture(captured.data, prefix: "screen")
+            let saved = try saveCapture(captured.data, prefix: "screen", options: options)
             return .success(jsonObject([
                 ("path", .string(saved.path)),
                 ("bytes", .number(Double(saved.bytes))),
                 ("width", .number(Double(captured.width))),
                 ("height", .number(Double(captured.height))),
+                ("format", .string(options.format.label)),
+                ("tier", .string(options.tier)),
+                ("quality", .number(options.quality)),
+                ("max_edge", options.maxEdge.map { .number(Double($0)) }),
+                ("logical_width", .number(Double(frame.width))),
+                ("logical_height", .number(Double(frame.height))),
+                ("pixel_to_point", .number(Double(frame.width) / Double(max(1, captured.width)))),
                 ("display", .number(Double(displayID))),
-                ("frame", jsonPointRect(descriptor.topLeftFrame)),
+                ("frame", jsonPointRect(frame)),
                 ("scale", .number(Double(descriptor.scale))),
             ]))
         } catch {
@@ -129,15 +173,26 @@ extension SystemMacControl {
         let center = CGPoint(x: record.bounds.midX, y: record.bounds.midY)
         let descriptor = descriptors.first { $0.topLeftFrame.contains(center) } ?? descriptors.first
         let scale = max(1, descriptor?.scale ?? 1)
-
+        let options = CaptureOutputOptions(request)
+        let frame = record.bounds
+        let dimensions = clampedPixelSize(
+            width: frame.width * scale,
+            height: frame.height * scale,
+            maxEdge: options.maxEdge
+        )
+        let contentCache = self.contentCache
         do {
             let captured = try runSyncCapture { () -> CapturedImage in
-                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-                guard let window = content.windows.first(where: { $0.windowID == windowID }) else {
+                var content = try await contentCache.content()
+                var window = content.windows.first(where: { $0.windowID == windowID })
+                if window == nil {
+                    contentCache.invalidate()
+                    content = try await contentCache.content()
+                    window = content.windows.first(where: { $0.windowID == windowID })
+                }
+                guard let window else {
                     throw MacControlDriverError("Window \(windowID) is not available for capture (it may be minimized or not capturable).")
                 }
-                let frame = window.frame
-                let dimensions = clampedPixelSize(width: frame.width * scale, height: frame.height * scale)
                 let filter = SCContentFilter(desktopIndependentWindow: window)
                 let config = SCStreamConfiguration()
                 config.width = dimensions.width
@@ -145,21 +200,28 @@ extension SystemMacControl {
                 config.showsCursor = false
                 config.capturesAudio = false
                 let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-                guard let data = makePNGData(from: image) else {
-                    throw MacControlDriverError("Could not encode the screenshot as PNG.")
+                guard let data = makeImageData(from: image, options: options) else {
+                    throw MacControlDriverError("Could not encode the screenshot as \(options.format.label.uppercased()).")
                 }
                 return CapturedImage(data: data, width: image.width, height: image.height)
             }
-            let saved = try saveCapture(captured.data, prefix: "window-\(windowID)")
+            let saved = try saveCapture(captured.data, prefix: "window-\(windowID)", options: options)
             return .success(jsonObject([
                 ("path", .string(saved.path)),
                 ("bytes", .number(Double(saved.bytes))),
                 ("width", .number(Double(captured.width))),
                 ("height", .number(Double(captured.height))),
+                ("format", .string(options.format.label)),
+                ("tier", .string(options.tier)),
+                ("quality", .number(options.quality)),
+                ("max_edge", options.maxEdge.map { .number(Double($0)) }),
+                ("logical_width", .number(Double(frame.width))),
+                ("logical_height", .number(Double(frame.height))),
+                ("pixel_to_point", .number(Double(frame.width) / Double(max(1, captured.width)))),
                 ("window_id", .number(Double(windowID))),
                 ("app", .string(record.ownerName)),
                 ("title", .string(record.title)),
-                ("frame", jsonPointRect(record.bounds)),
+                ("frame", jsonPointRect(frame)),
                 ("scale", .number(Double(scale))),
             ]))
         } catch {
@@ -194,13 +256,19 @@ extension SystemMacControl {
             width: clipped.width,
             height: clipped.height
         )
-        let dimensions = clampedPixelSize(width: clipped.width * scale, height: clipped.height * scale)
+        let options = CaptureOutputOptions(request)
+        let dimensions = clampedPixelSize(
+            width: clipped.width * scale,
+            height: clipped.height * scale,
+            maxEdge: options.maxEdge
+        )
         let displayID = descriptor.displayID
         let outputWidth = dimensions.width
         let outputHeight = dimensions.height
+        let contentCache = self.contentCache
         do {
             let captured = try runSyncCapture { () -> CapturedImage in
-                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+                let content = try await contentCache.content()
                 guard let scDisplay = content.displays.first(where: { $0.displayID == displayID })
                     ?? content.displays.first(where: { $0.displayID == CGMainDisplayID() }) else {
                     throw MacControlDriverError("Display \(displayID) is not available for capture.")
@@ -213,17 +281,24 @@ extension SystemMacControl {
                 config.showsCursor = false
                 config.capturesAudio = false
                 let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-                guard let data = makePNGData(from: image) else {
-                    throw MacControlDriverError("Could not encode the screenshot as PNG.")
+                guard let data = makeImageData(from: image, options: options) else {
+                    throw MacControlDriverError("Could not encode the screenshot as \(options.format.label.uppercased()).")
                 }
                 return CapturedImage(data: data, width: image.width, height: image.height)
             }
-            let saved = try saveCapture(captured.data, prefix: "region")
+            let saved = try saveCapture(captured.data, prefix: "region", options: options)
             return .success(jsonObject([
                 ("path", .string(saved.path)),
                 ("bytes", .number(Double(saved.bytes))),
                 ("width", .number(Double(captured.width))),
                 ("height", .number(Double(captured.height))),
+                ("format", .string(options.format.label)),
+                ("tier", .string(options.tier)),
+                ("quality", .number(options.quality)),
+                ("max_edge", options.maxEdge.map { .number(Double($0)) }),
+                ("logical_width", .number(Double(clipped.width))),
+                ("logical_height", .number(Double(clipped.height))),
+                ("pixel_to_point", .number(Double(clipped.width) / Double(max(1, captured.width)))),
                 ("region", jsonPointRect(clipped)),
                 ("display", .number(Double(displayID))),
                 ("scale", .number(Double(scale))),
@@ -235,7 +310,7 @@ extension SystemMacControl {
 
     // MARK: - Saving / pruning
 
-    func saveCapture(_ data: Data, prefix: String) throws -> (path: String, bytes: Int) {
+    func saveCapture(_ data: Data, prefix: String, options: CaptureOutputOptions) throws -> (path: String, bytes: Int) {
         do {
             try fileManager.createDirectory(
                 at: capturesDirectory,
@@ -250,7 +325,7 @@ extension SystemMacControl {
         formatter.dateFormat = "yyyyMMdd-HHmmss"
         let stamp = formatter.string(from: Date())
         let suffix = UUID().uuidString.prefix(6).lowercased()
-        let url = capturesDirectory.appendingPathComponent("\(prefix)-\(stamp)-\(suffix).png")
+        let url = capturesDirectory.appendingPathComponent("\(prefix)-\(stamp)-\(suffix).\(options.format.fileExtension)")
         do {
             try data.write(to: url, options: .atomic)
             try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
@@ -270,9 +345,10 @@ extension SystemMacControl {
         ) else {
             return
         }
+        let allowedExtensions: Set<String> = ["png", "jpg", "jpeg"]
         var kept: [(URL, Date)] = []
         let now = Date()
-        for file in items where file.pathExtension.lowercased() == "png" {
+        for file in items where allowedExtensions.contains(file.pathExtension.lowercased()) {
             let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .creationDateKey])
             let date = values?.contentModificationDate ?? values?.creationDate ?? .distantPast
             if now.timeIntervalSince(date) > 24 * 3600 {

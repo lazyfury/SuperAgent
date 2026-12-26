@@ -48,6 +48,11 @@ public enum SocketIO {
                     offset += n
                 } else if n < 0 && errno == EINTR {
                     continue
+                } else if n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) {
+                    // Non-blocking socket buffer full: wait briefly for room.
+                    var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+                    let ready = poll(&pfd, 1, 1000)
+                    if ready <= 0 && errno != EINTR { return false }
                 } else {
                     return false
                 }
@@ -70,7 +75,7 @@ public enum SocketIO {
                 if errno == EINTR { continue }
                 break
             }
-            if ready == 0 { break }
+            if ready == 0 { continue }
             let n = read(fd, &buffer, buffer.count)
             if n > 0 {
                 data.append(buffer, count: n)

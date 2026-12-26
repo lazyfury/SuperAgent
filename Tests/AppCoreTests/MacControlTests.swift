@@ -107,6 +107,70 @@ struct MacControlValidatorTests {
         }
         #expect(listRequest.limit == MacControlValidator.maxListLimit)
     }
+
+    @Test func captureOptionsDefaultAndNormalize() {
+        func normalize(_ request: MacControlRequest) -> MacControlRequest? {
+            switch MacControlValidator.normalize(request) {
+            case .success(let value): return value
+            case .failure: return nil
+            }
+        }
+
+        let defaults = normalize(MacControlRequest(action: "capture_screen"))
+        #expect(defaults?.tier == "m")
+        #expect(defaults?.format == "jpeg")
+        #expect(defaults?.quality == 0.8)
+        #expect(defaults?.maxEdge == nil)
+
+        let explicit = normalize(MacControlRequest(
+            action: "capture_window",
+            windowID: 4,
+            tier: " L ",
+            format: "JPG",
+            quality: 0.6
+        ))
+        #expect(explicit?.tier == "l")
+        #expect(explicit?.format == "jpeg")
+        #expect(explicit?.quality == 0.6)
+
+        let custom = normalize(MacControlRequest(action: "capture_region", x: 0, y: 0, width: 10, height: 10, maxEdge: 900))
+        #expect(custom?.tier == nil)
+        #expect(custom?.maxEdge == 900)
+        #expect(custom?.format == "jpeg")
+
+        #expect(normalize(MacControlRequest(action: "capture_screen", tier: "huge")) == nil)
+        #expect(normalize(MacControlRequest(action: "capture_screen", format: "webp")) == nil)
+        #expect(normalize(MacControlRequest(action: "capture_screen", quality: 0.0)) == nil)
+        #expect(normalize(MacControlRequest(action: "capture_screen", quality: 1.5)) == nil)
+        #expect(normalize(MacControlRequest(action: "capture_screen", maxEdge: 10)) == nil)
+        #expect(normalize(MacControlRequest(action: "capture_screen", maxEdge: 9000)) == nil)
+        #expect(normalize(MacControlRequest(action: "capture_screen", quality: .nan)) == nil)
+    }
+
+    @Test func ocrActionsValidateFieldsAndDefaults() {
+        func normalize(_ request: MacControlRequest) -> MacControlRequest? {
+            switch MacControlValidator.normalize(request) {
+            case .success(let value): return value
+            case .failure: return nil
+            }
+        }
+        #expect(normalize(MacControlRequest(action: "ocr_screen"))?.level == "accurate")
+        #expect(normalize(MacControlRequest(action: "ocr_screen"))?.boxes == false)
+        #expect(normalize(MacControlRequest(action: "ocr_screen", boxes: true))?.boxes == true)
+        #expect(normalize(MacControlRequest(action: "ocr_screen"))?.maxChars == 6000)
+        #expect(normalize(MacControlRequest(action: "ocr_screen", maxChars: 500))?.maxChars == 500)
+        #expect(normalize(MacControlRequest(action: "ocr_screen", maxChars: 100)) == nil)
+        #expect(normalize(MacControlRequest(action: "ocr_screen", maxChars: 50001)) == nil)
+        #expect(normalize(MacControlRequest(action: "ocr_screen", level: "FAST"))?.level == "fast")
+        #expect(normalize(MacControlRequest(action: "ocr_screen", level: "slow")) == nil)
+        #expect(normalize(MacControlRequest(action: "ocr_window")) == nil)
+        #expect(normalize(MacControlRequest(action: "ocr_window", windowID: 3))?.level == "accurate")
+        #expect(normalize(MacControlRequest(action: "ocr_region", x: 1, y: 2)) == nil)
+        #expect(normalize(MacControlRequest(action: "ocr_region", x: 1, y: 2, width: 10, height: 10)) != nil)
+        #expect(MacControlAction.ocrScreen.requiresScreenCapture)
+        #expect(MacControlAction.ocrWindow.isOCR)
+        #expect(!MacControlAction.captureScreen.isOCR)
+    }
 }
 
 struct MacKeyMappingTests {
@@ -175,5 +239,48 @@ struct MacControlSettingsTests {
 
         let reloaded = SettingsStore(defaults: defaults)
         #expect(reloaded.macControlAllowInput == true)
+    }
+}
+
+
+struct OCRResultCapperTests {
+    @Test func capsPlainTextAtLineBoundaries() {
+        let lines = (0..<20).map { "line-\($0)-abcdefghij" } // 20 chars each
+        let data = JSONValue.object([
+            "text": .string(lines.joined(separator: "\n")),
+            "line_count": .number(20),
+        ])
+        let capped = OCRResultCapper.capped(data, maxChars: 100)
+        let obj = capped.objectValue
+        #expect(obj?["truncated"]?.boolValue == true)
+        #expect(obj?["line_count"]?.numberValue == 20)
+        #expect((obj?["text"]?.stringValue?.count ?? 999) <= 100)
+        #expect(obj?["returned_lines"]?.numberValue == 5)
+        // Unchanged when under the limit.
+        let small = JSONValue.object(["text": .string("short"), "line_count": .number(1)])
+        #expect(OCRResultCapper.capped(small, maxChars: 100) == small)
+    }
+
+    @Test func capsBoxesTogetherWithText() {
+        let lineObjects = (0..<10).map { i in
+            JSONValue.object([
+                "text": .string("item\(i)"),
+                "x": .number(Double(i)),
+                "y": .number(0),
+                "width": .number(10),
+                "height": .number(10),
+            ])
+        }
+        let data = JSONValue.object([
+            "text": .string((0..<10).map { "item\($0)" }.joined(separator: "\n")),
+            "lines": .array(lineObjects),
+            "line_count": .number(10),
+        ])
+        let capped = OCRResultCapper.capped(data, maxChars: 20)
+        let obj = capped.objectValue
+        #expect(obj?["truncated"]?.boolValue == true)
+        #expect((obj?["lines"]?.arrayValue?.count ?? 10) < 10)
+        #expect(obj?["returned_lines"]?.numberValue == Double(obj?["lines"]?.arrayValue?.count ?? -1))
+        #expect((obj?["text"]?.stringValue?.count ?? 999) <= 20)
     }
 }

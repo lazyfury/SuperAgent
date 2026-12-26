@@ -49,6 +49,7 @@ struct AgentHelperMCPHandlerTests {
         let names = tools?.compactMap { $0["name"] as? String } ?? []
         let expectedControlTools = [
             "list_apps", "list_processes", "list_windows", "screen_info", "permissions",
+            "ocr_screen", "ocr_window", "ocr_region",
             "capture_screen", "capture_window", "capture_region", "ui_elements",
             "focus_window", "move_resize_window", "minimize_window", "ax_press",
             "click", "type_text", "press_key",
@@ -64,6 +65,17 @@ struct AgentHelperMCPHandlerTests {
         let regionTool = tools?.first(where: { ($0["name"] as? String) == "capture_region" })
         let regionSchema = regionTool?["inputSchema"] as? [String: Any]
         #expect((regionSchema?["required"] as? [String]) == ["x", "y", "width", "height"])
+        let regionProps = regionSchema?["properties"] as? [String: Any]
+        for key in ["tier", "max_edge", "format", "quality"] {
+            #expect(regionProps?[key] != nil, "capture options must be exposed: \(key)")
+        }
+        let ocrWindowTool = tools?.first(where: { ($0["name"] as? String) == "ocr_window" })
+        let ocrSchema = ocrWindowTool?["inputSchema"] as? [String: Any]
+        #expect((ocrSchema?["required"] as? [String]) == ["window_id"])
+        let ocrProps = ocrSchema?["properties"] as? [String: Any]
+        #expect(ocrProps?["level"] != nil)
+        #expect(ocrProps?["boxes"] != nil)
+        #expect(ocrProps?["max_chars"] != nil)
 
         let ping = send(handler, ["jsonrpc": "2.0", "id": 2, "method": "ping"])
         #expect(ping["result"] != nil)
@@ -254,6 +266,63 @@ struct MacControlMCPTests {
         #expect(box.requests.last?.action == "click")
         #expect(box.requests.last?.button == "right")
         #expect(box.requests.last?.count == 2)
+    }
+
+    @Test func mapsCaptureOptionsAndOCRTools() {
+        let box = ControlBox()
+        let handler = makeHandler(box)
+        _ = send(handler, [
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": ["protocolVersion": "2024-11-05"],
+        ])
+
+        _ = send(handler, [
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": [
+                "name": "capture_screen",
+                "arguments": ["display": 1, "tier": "s", "format": "png", "quality": 0.6, "max_edge": 900],
+            ],
+        ])
+        #expect(box.requests.last?.action == "capture_screen")
+        #expect(box.requests.last?.display == 1)
+        #expect(box.requests.last?.tier == "s")
+        #expect(box.requests.last?.format == "png")
+        #expect(box.requests.last?.quality == 0.6)
+        #expect(box.requests.last?.maxEdge == 900)
+
+        _ = send(handler, [
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": [
+                "name": "ocr_region",
+                "arguments": ["x": 1, "y": 2, "width": 30, "height": 40, "level": "fast", "boxes": true, "max_chars": 1200],
+            ],
+        ])
+        #expect(box.requests.last?.action == "ocr_region")
+        #expect(box.requests.last?.x == 1)
+        #expect(box.requests.last?.width == 30)
+        #expect(box.requests.last?.level == "fast")
+        #expect(box.requests.last?.boxes == true)
+        #expect(box.requests.last?.maxChars == 1200)
+
+        _ = send(handler, [
+            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": ["name": "ocr_window", "arguments": ["window_id": 11]],
+        ])
+        #expect(box.requests.last?.action == "ocr_window")
+        #expect(box.requests.last?.windowID == 11)
+
+        let before = box.requests.count
+        let missingWindow = send(handler, [
+            "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+            "params": ["name": "ocr_window", "arguments": [:]],
+        ])
+        #expect(((missingWindow["result"] as? [String: Any])?["isError"] as? Bool) == true)
+        let missingCoords = send(handler, [
+            "jsonrpc": "2.0", "id": 6, "method": "tools/call",
+            "params": ["name": "ocr_region", "arguments": ["x": 1, "y": 2]],
+        ])
+        #expect(((missingCoords["result"] as? [String: Any])?["isError"] as? Bool) == true)
+        #expect(box.requests.count == before)
     }
 
     @Test func invalidRequiredArgumentsAndUnknownTools() {

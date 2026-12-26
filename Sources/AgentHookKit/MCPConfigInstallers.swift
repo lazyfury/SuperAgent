@@ -102,7 +102,7 @@ public struct PiMCPInstaller: AgentMCPInstaller {
         servers[Self.serverName] = [
             "command": cliPath,
             "args": ["mcp"],
-            "description": "Human Help: ask the human to click, verify, or test something on screen with a floating guidance card.",
+            "description": "Agent Helper: ask_human human guidance + Mac Control (windows, Vision OCR, tiered JPEG screenshots, AX/input). Prefer OCR before screenshots.",
             "exposure": "direct",
             "timeout": 1800,
         ]

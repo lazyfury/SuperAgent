@@ -78,6 +78,7 @@ func runSyncCapture<T: Sendable>(_ operation: @escaping @Sendable () async throw
 public final class SystemMacControl: MacControlling {
     let capturesDirectory: URL
     let fileManager: FileManager
+    let contentCache = ShareableContentCache()
 
     public init(capturesDirectory: URL? = nil, fileManager: FileManager = .default) {
         self.fileManager = fileManager
@@ -127,7 +128,7 @@ public final class SystemMacControl: MacControlling {
         guard let action = MacControlAction(rawValue: request.action) else {
             return .failure("Unknown action '\(request.action)'.")
         }
-        if action.isCapture, !CGPreflightScreenCaptureAccess() {
+        if action.requiresScreenCapture, !CGPreflightScreenCaptureAccess() {
             return .failure("Screen Recording permission is required. Grant it in Agent Helper → Settings → Mac Control (or System Settings → Privacy & Security → Screen Recording).")
         }
         if action.requiresAccessibility, !AXIsProcessTrusted() {
@@ -156,6 +157,12 @@ public final class SystemMacControl: MacControlling {
             return captureWindow(request)
         case .captureRegion:
             return captureRegion(request)
+        case .ocrScreen:
+            return ocrScreen(request)
+        case .ocrWindow:
+            return ocrWindow(request)
+        case .ocrRegion:
+            return ocrRegion(request)
         case .focusWindow:
             return focusWindow(request)
         case .moveResizeWindow:
