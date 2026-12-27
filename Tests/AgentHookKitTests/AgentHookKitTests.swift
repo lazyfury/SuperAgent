@@ -63,20 +63,20 @@ struct AgentEventRulesTests {
 struct HookCommandTests {
     @Test func commandIsShellWrappedAndQuotesPaths() {
         let plain = HooksJSONMerger.command(
-            cliPath: "/Applications/AgentHelper.app/Contents/MacOS/agenthelper",
+            cliPath: "/Applications/SuperAgent.app/Contents/MacOS/superagent",
             tool: "keep-awake", agent: "codex", event: "Stop"
         )
-        #expect(plain == "/bin/sh -c '/Applications/AgentHelper.app/Contents/MacOS/agenthelper hook --tool keep-awake --agent codex --event Stop'")
-        #expect(plain.contains("agenthelper hook --tool keep-awake"))
+        #expect(plain == "/bin/sh -c '/Applications/SuperAgent.app/Contents/MacOS/superagent hook --tool keep-awake --agent codex --event Stop'")
+        #expect(plain.contains("superagent hook --tool keep-awake"))
 
         let withSpace = HooksJSONMerger.command(
-            cliPath: "/Applications/Agent Helper.app/Contents/MacOS/agenthelper",
+            cliPath: "/Applications/Super Agent.app/Contents/MacOS/superagent",
             tool: "keep-awake", agent: "pi", event: "UserPromptSubmit"
         )
-        #expect(withSpace == "/bin/sh -c '/Applications/Agent Helper.app/Contents/MacOS/agenthelper hook --tool keep-awake --agent pi --event UserPromptSubmit'")
+        #expect(withSpace == "/bin/sh -c '/Applications/Super Agent.app/Contents/MacOS/superagent hook --tool keep-awake --agent pi --event UserPromptSubmit'")
 
         let withQuote = HooksJSONMerger.command(
-            cliPath: "/tmp/Bob's app/agenthelper", tool: "keep-awake", agent: "codex", event: "Stop"
+            cliPath: "/tmp/Bob's app/superagent", tool: "keep-awake", agent: "codex", event: "Stop"
         )
         #expect(withQuote.hasPrefix("/bin/sh -c "))
         #expect(!withQuote.contains("'/tmp/Bob's"))
@@ -84,7 +84,7 @@ struct HookCommandTests {
     }
 
     @Test func recognizesOwnAndLegacyCommands() {
-        let ours = HooksJSONMerger.command(cliPath: "/x/agenthelper", tool: "keep-awake", agent: "codex", event: "Stop")
+        let ours = HooksJSONMerger.command(cliPath: "/x/superagent", tool: "keep-awake", agent: "codex", event: "Stop")
         #expect(HooksJSONMerger.isOurCommand(ours, agent: "codex", tool: "keep-awake"))
         #expect(!HooksJSONMerger.isOurCommand(ours, agent: "pi", tool: "keep-awake"))
         #expect(!HooksJSONMerger.isOurCommand(ours, agent: "codex", tool: "other-tool"))
@@ -116,7 +116,7 @@ struct SocketPathAndCodecTests {
     @Test func socketPathResolution() {
         let home = URL(fileURLWithPath: "/Users/tester")
         let url = SocketPath.defaultSocketURL(homeDirectory: home, environment: [:])
-        #expect(url.path == "/Users/tester/Library/Application Support/AgentHelper/ipc.sock")
+        #expect(url.path == "/Users/tester/Library/Application Support/SuperAgent/ipc.sock")
 
         let override = SocketPath.defaultSocketURL(homeDirectory: home, environment: [SocketPath.envKey: "/tmp/custom.sock"])
         #expect(override.path == "/tmp/custom.sock")
@@ -261,11 +261,11 @@ struct InstallerTests {
         try installer.install(cliPath: "/fake path/keepawake", home: home)
         let url = installer.extensionURL(home: home)
         let content = try String(contentsOf: url, encoding: .utf8)
-        #expect(content.contains("Managed by Agent Helper"))
+        #expect(content.contains("Managed by Super Agent"))
         #expect(content.contains("\"/fake path/keepawake\""))
         #expect(content.contains("const TOOL = \"keep-awake\";"))
         #expect(content.contains("\"--tool\", TOOL"))
-        #expect(url.lastPathComponent == "agenthelper.ts")
+        #expect(url.lastPathComponent == "superagent.ts")
         #expect(content.contains("agent_start"))
         #expect(content.contains("agent_settled"))
         #expect(content.contains("session_shutdown"))
@@ -359,14 +359,14 @@ struct InstallerTests {
 
         try openCode.install(cliPath: "/fake path/keepawake", home: home)
         let url = openCode.pluginURL(home: home)
-        #expect(url.path.hasSuffix("/.config/opencode/plugins/agenthelper.ts"))
+        #expect(url.path.hasSuffix("/.config/opencode/plugins/superagent.ts"))
         let content = try String(contentsOf: url, encoding: .utf8)
-        #expect(content.contains("Managed by Agent Helper"))
+        #expect(content.contains("Managed by Super Agent"))
         #expect(content.contains("import { Plugin } from \"@opencode/plugin\";"))
         #expect(content.contains("const CLI = \"/fake path/keepawake\";"))
         #expect(content.contains("const TOOL = \"keep-awake\";"))
         #expect(content.contains("\"--tool\", TOOL"))
-        #expect(content.contains("id: \"agenthelper\""))
+        #expect(content.contains("id: \"superagent\""))
         #expect(content.contains("ctx.event.subscribe"))
         #expect(content.contains("session.execution.started"))
         #expect(content.contains("session.execution.succeeded"))
@@ -595,7 +595,7 @@ struct HookInstallerReviewTests {
 
 struct LegacyHookMigrationTests {
     private func makeHome() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("AgentHelperMigration-\(UUID().uuidString)", isDirectory: true)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("SuperAgentMigration-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
@@ -620,7 +620,7 @@ struct LegacyHookMigrationTests {
         try JSONSerialization.data(withJSONObject: legacy, options: [.prettyPrinted]).write(to: hooksURL)
 
         let installer = CodexHooksInstaller()
-        try installer.install(cliPath: "/new/AgentHelper.app/Contents/MacOS/agenthelper", home: home)
+        try installer.install(cliPath: "/new/SuperAgent.app/Contents/MacOS/superagent", home: home)
 
         let root = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: hooksURL)) as? [String: Any])
         let hooks = try #require(root["hooks"] as? [String: Any])
@@ -629,12 +629,12 @@ struct LegacyHookMigrationTests {
             (group["hooks"] as? [[String: Any]] ?? []).compactMap { $0["command"] as? String }
         }
         #expect(cmds.count == 1)
-        #expect(cmds[0].contains("/new/AgentHelper.app/Contents/MacOS/agenthelper hook --tool keep-awake --agent codex --event UserPromptSubmit"))
+        #expect(cmds[0].contains("/new/SuperAgent.app/Contents/MacOS/superagent hook --tool keep-awake --agent codex --event UserPromptSubmit"))
         #expect(!cmds[0].contains("/old/KeepAwake.app"))
-        #expect(installer.status(cliPath: "/new/AgentHelper.app/Contents/MacOS/agenthelper", home: home).state == .installed)
+        #expect(installer.status(cliPath: "/new/SuperAgent.app/Contents/MacOS/superagent", home: home).state == .installed)
 
         // A different CLI path is reported as stale.
-        let stale = installer.status(cliPath: "/elsewhere/agenthelper", home: home)
+        let stale = installer.status(cliPath: "/elsewhere/superagent", home: home)
         #expect(stale.state == .notInstalled)
         #expect(stale.detail != nil)
     }

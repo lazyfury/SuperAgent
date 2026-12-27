@@ -3,7 +3,7 @@ import SwiftUI
 import ToolKit
 
 /// "Agent Integrations" tool: installs and repairs the hooks that feed agent
-/// lifecycle events into Agent Helper tools.
+/// lifecycle events into Super Agent tools.
 @MainActor
 public final class AgentsTool: HelperTool {
     public let id = "agents"

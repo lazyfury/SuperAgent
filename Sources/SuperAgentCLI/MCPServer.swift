@@ -7,7 +7,7 @@ import Foundation
 enum MCPServer {
     static func run() -> Int32 {
         signal(SIGPIPE, SIG_IGN)
-        let handler = AgentHelperMCPHandler()
+        let handler = SuperAgentMCPHandler()
         while let line = readLine(strippingNewline: true) {
             if line.isEmpty { continue }
             guard let data = line.data(using: .utf8) else { continue }

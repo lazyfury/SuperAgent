@@ -8,7 +8,7 @@ struct JSONValueTests {
         let value = JSONValue.object([
             "ok": .bool(true),
             "count": .number(2),
-            "name": .string("Agent Helper"),
+            "name": .string("Super Agent"),
             "nothing": .null,
             "items": .array([.number(1), .string("two"), .object(["x": .number(3.5)])]),
         ])
@@ -18,7 +18,7 @@ struct JSONValueTests {
         #expect(decoded.objectValue?["ok"]?.boolValue == true)
         #expect(decoded.objectValue?["count"]?.numberValue == 2)
         #expect(decoded.objectValue?["nothing"] == .null)
-        #expect(decoded.jsonText().contains("\"name\":\"Agent Helper\""))
+        #expect(decoded.jsonText().contains("\"name\":\"Super Agent\""))
     }
 
     @Test func toAnyConvertsWholeNumbersToInt() {

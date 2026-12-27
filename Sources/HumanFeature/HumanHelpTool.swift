@@ -3,7 +3,7 @@ import AppCore
 import SwiftUI
 import ToolKit
 
-/// Human Help as a tool hosted by Agent Helper: lets an AI agent ask the human
+/// Human Help as a tool hosted by Super Agent: lets an AI agent ask the human
 /// to click/verify something and shows a floating guidance card at the target
 /// screen position. Also the `AgentHookHandling` endpoint for the `human` tool id.
 @MainActor

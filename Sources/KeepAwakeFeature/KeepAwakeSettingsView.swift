@@ -85,7 +85,7 @@ public struct KeepAwakeSettingsView: View {
             } header: {
                 Text(L10n.t("AI Agents"))
             } footer: {
-                Text(L10n.t("Agents report lifecycle events through hooks. Once installed, the mapping is applied inside Agent Helper, so rule updates never require editing agent configs."))
+                Text(L10n.t("Agents report lifecycle events through hooks. Once installed, the mapping is applied inside Super Agent, so rule updates never require editing agent configs."))
             }
         }
         .formStyle(.grouped)

@@ -7,7 +7,7 @@ import Foundation
 /// - Login item launch: silent unless `silentLaunchAtLogin` is off.
 /// - Background tool launch (`--background`, injected by CLI/MCP/hook): silent
 ///   unless `silentLaunchForToolRequests` is off.
-/// - URL / service launches (`agenthelper://…`): stay silent; the URL handler
+/// - URL / service launches (`superagent://…`): stay silent; the URL handler
 ///   decides which window (if any) to open.
 public enum LaunchPresentation {
     public static func shouldShowMainWindow(

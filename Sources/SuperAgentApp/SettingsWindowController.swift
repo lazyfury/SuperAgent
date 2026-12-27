@@ -21,11 +21,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                 backing: .buffered,
                 defer: false
             )
-            window.title = L10n.t("Agent Helper Settings")
+            window.title = L10n.t("Super Agent Settings")
             window.contentViewController = hosting
             window.setContentSize(ShellLayout.settingsWindowSize)
             window.isReleasedWhenClosed = false
-            WindowPlacement.restoreOrCenter(window, autosaveName: "AgentHelperSettingsWindow")
+            WindowPlacement.restoreOrCenter(window, autosaveName: "SuperAgentSettingsWindow")
             window.delegate = self
             self.window = window
         }

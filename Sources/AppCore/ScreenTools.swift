@@ -152,7 +152,7 @@ public enum ScreenPaths {
         let home = homeDirectory ?? fileManager.homeDirectoryForCurrentUser
         return home
             .appendingPathComponent("Library/Application Support", isDirectory: true)
-            .appendingPathComponent("AgentHelper", isDirectory: true)
+            .appendingPathComponent("SuperAgent", isDirectory: true)
             .appendingPathComponent("captures", isDirectory: true)
     }
 }

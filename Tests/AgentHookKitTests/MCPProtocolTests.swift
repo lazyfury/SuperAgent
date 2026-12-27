@@ -24,12 +24,12 @@ private func parse(_ data: Data?) -> [String: Any] {
     return object
 }
 
-private func send(_ handler: AgentHelperMCPHandler, _ object: [String: Any]) -> [String: Any] {
+private func send(_ handler: SuperAgentMCPHandler, _ object: [String: Any]) -> [String: Any] {
     let data = try! JSONSerialization.data(withJSONObject: object)
     return parse(handler.handle(line: data))
 }
 
-private func initialize(_ handler: AgentHelperMCPHandler) {
+private func initialize(_ handler: SuperAgentMCPHandler) {
     _ = send(handler, [
         "jsonrpc": "2.0", "id": 1, "method": "initialize",
         "params": ["protocolVersion": "2024-11-05", "clientInfo": ["name": "pi", "version": "1.0"]],
@@ -45,9 +45,9 @@ private func isError(_ response: [String: Any]) -> Bool? {
     (response["result"] as? [String: Any])?["isError"] as? Bool
 }
 
-struct AgentHelperMCPHandlerTests {
+struct SuperAgentMCPHandlerTests {
     @Test func initializeAndToolsList() {
-        let handler = AgentHelperMCPHandler { _ in
+        let handler = SuperAgentMCPHandler { _ in
             HumanHelpClient.Result(status: HumanHelpStatus(id: "x", state: .completed))
         }
         initialize(handler)
@@ -115,7 +115,7 @@ struct AgentHelperMCPHandlerTests {
         let box = AskBox(result: HumanHelpClient.Result(
             status: HumanHelpStatus(id: "req-1", state: .completed, note: "clicked it")
         ))
-        let handler = AgentHelperMCPHandler { request in
+        let handler = SuperAgentMCPHandler { request in
             box.requests.append(request)
             return box.result
         }
@@ -157,8 +157,8 @@ struct AgentHelperMCPHandlerTests {
     }
 
     @Test func toolsCallAskHumanReportsFailure() {
-        let handler = AgentHelperMCPHandler { _ in
-            HumanHelpClient.Result(error: "Agent Helper not reachable")
+        let handler = SuperAgentMCPHandler { _ in
+            HumanHelpClient.Result(error: "Super Agent not reachable")
         }
         initialize(handler)
         let response = send(handler, [
@@ -171,8 +171,8 @@ struct AgentHelperMCPHandlerTests {
 }
 
 struct ScreenMCPTests {
-    private func makeHandler(_ box: ScreenBox) -> AgentHelperMCPHandler {
-        AgentHelperMCPHandler(
+    private func makeHandler(_ box: ScreenBox) -> SuperAgentMCPHandler {
+        SuperAgentMCPHandler(
             ask: { _ in HumanHelpClient.Result(error: "unused") },
             capture: { request in
                 box.captureRequests.append(request)
@@ -360,7 +360,7 @@ struct ImageResizeMCPTests {
         let input = try makePNG(in: directory)
         let output = directory.appendingPathComponent("out.jpg")
 
-        let handler = AgentHelperMCPHandler(
+        let handler = SuperAgentMCPHandler(
             ask: { _ in HumanHelpClient.Result(error: "unused") },
             capture: { _ in ScreenResult.failure("unused") },
             ocr: { _ in ScreenResult.failure("unused") }

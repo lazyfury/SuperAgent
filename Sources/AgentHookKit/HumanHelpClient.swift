@@ -2,7 +2,7 @@ import AppCore
 import Foundation
 
 /// CLI/MCP-side client for the `human` tool: submits a help request to the
-/// running Agent Helper app over the local socket and waits for the human's
+/// running Super Agent app over the local socket and waits for the human's
 /// answer (polls the ticket state every 250 ms; the app never blocks its own
 /// event loop).
 public enum HumanHelpClient {
@@ -36,10 +36,10 @@ public enum HumanHelpClient {
             humanRequest: request
         )
         guard let submitted = submitWithRetry(submitRequest, launchIfNeeded: launchIfNeeded) else {
-            return Result(error: "Agent Helper app is not reachable")
+            return Result(error: "Super Agent app is not reachable")
         }
         guard submitted.ok, let initial = submitted.humanHelp else {
-            return Result(error: submitted.error ?? "Agent Helper rejected the request")
+            return Result(error: submitted.error ?? "Super Agent rejected the request")
         }
 
         let timeout = request.effectiveTimeout
@@ -66,7 +66,7 @@ public enum HumanHelpClient {
                 consecutiveFailures += 1
                 // ~2 seconds without a reply: the app probably quit.
                 if consecutiveFailures >= 8 {
-                    return Result(error: "Lost connection to Agent Helper while waiting for the human")
+                    return Result(error: "Lost connection to Super Agent while waiting for the human")
                 }
             }
         }
@@ -99,7 +99,7 @@ public enum HumanHelpClient {
             }
             return Result(error: response.error ?? "request not found")
         }
-        return Result(error: "Agent Helper app is not reachable")
+        return Result(error: "Super Agent app is not reachable")
     }
 
     public static func cancel(id: String) -> Result {
@@ -116,7 +116,7 @@ public enum HumanHelpClient {
             }
             return Result(error: response.error ?? "request not found")
         }
-        return Result(error: "Agent Helper app is not reachable")
+        return Result(error: "Super Agent app is not reachable")
     }
 
     /// Retries the initial submission for a few seconds while a freshly

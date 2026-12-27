@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// bring up the main window, even when the menu bar icon is hidden. Login
     /// item launches and background tool launches (`--background`) stay silent
     /// when their silent-startup settings are enabled (both default on); URL
-    /// launches (`agenthelper://…`) stay silent and are handled by `open urls`.
+    /// launches (`superagent://…`) stay silent and are handled by `open urls`.
     private func shouldShowMainWindowOnLaunch() -> Bool {
         let event = NSAppleEventManager.shared().currentAppleEvent
         let isOpenApplication = event?.eventClass == AEEventClass(kCoreEventClass)
@@ -99,7 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             let scheme = url.scheme?.lowercased() ?? ""
-            guard scheme == "agenthelper" || scheme == "keepawake" else { continue }
+            guard scheme == "superagent" || scheme == "agenthelper" || scheme == "keepawake" else { continue }
             switch url.host?.lowercased() ?? "" {
             case "main":
                 showMainWindow()
@@ -120,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Fallback hook transport via URL scheme:
-    /// agenthelper://hook?tool=keep-awake&agent=codex&event=…&session=…
+    /// superagent://hook?tool=keep-awake&agent=codex&event=…&session=…
     private func handleHookURL(_ url: URL) {
         guard let environment, let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             return
@@ -142,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = environment.integration.handle(request)
     }
 
-    /// agenthelper://icon?show=0 hides the status item; show=1 brings it back.
+    /// superagent://icon?show=0 hides the status item; show=1 brings it back.
     private func handleIconURL(_ url: URL) {
         guard let environment,
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -154,7 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItemController?.refreshStatusItem()
     }
 
-    /// agenthelper://tool?id=agents selects a tool (shared selection) and shows the main window.
+    /// superagent://tool?id=agents selects a tool (shared selection) and shows the main window.
     private func handleToolURL(_ url: URL) {
         guard let environment,
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -166,7 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showMainWindow()
     }
 
-    /// agenthelper://floating?show=1|0&position=left|right|dockLeft|dockRight|free
+    /// superagent://floating?show=1|0&position=left|right|dockLeft|dockRight|free
     private func handleFloatingURL(_ url: URL) {
         guard let environment,
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {

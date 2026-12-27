@@ -38,7 +38,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             window.contentViewController = hosting
             window.setContentSize(ShellLayout.mainWindowSize)
             window.isReleasedWhenClosed = false
-            WindowPlacement.restoreOrCenter(window, autosaveName: "AgentHelperMainWindow")
+            WindowPlacement.restoreOrCenter(window, autosaveName: "SuperAgentMainWindow")
             window.delegate = self
             self.window = window
         }

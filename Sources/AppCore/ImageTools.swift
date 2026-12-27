@@ -92,7 +92,7 @@ public enum ImageTranscodeError: Error, Equatable, Sendable, LocalizedError {
 }
 
 /// Pure CoreGraphics/ImageIO image scaling and encoding helpers, shared by
-/// ScreenKit captures and the standalone `agenthelper image resize` command.
+/// ScreenKit captures and the standalone `superagent image resize` command.
 public enum ImageTranscoder {
     public static let defaultTier: ImageSizeTier = .m
     public static let defaultQuality = 0.8

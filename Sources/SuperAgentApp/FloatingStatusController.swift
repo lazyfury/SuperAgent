@@ -33,8 +33,8 @@ struct FloatingTile: Identifiable, Equatable {
 /// Derives the icon tiles from the coordinator state:
 /// - one tile per AI agent with active leases (agent logo + green dot)
 /// - one tile for a manual Keep Awake session (cup + green dot)
-/// - one idle tile (Agent Helper icon + gray dot) when nothing is active
-/// - one paused tile (Agent Helper icon + orange dot) for battery/session pause
+/// - one idle tile (Super Agent icon + gray dot) when nothing is active
+/// - one paused tile (Super Agent icon + orange dot) for battery/session pause
 enum FloatingTileBuilder {
     static let agentOrder = ["codex", "pi", "opencode", "claude-code"]
 
@@ -120,7 +120,7 @@ final class FloatingStatusController: NSObject, NSWindowDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         panel.isReleasedWhenClosed = false
         panel.delegate = self
-        panel.title = "Agent Helper Status"
+        panel.title = "Super Agent Status"
     }
 
     func start() {
@@ -374,7 +374,7 @@ struct FloatingStatusView: View {
         case .keepAwakeManual:
             colors = [Color(red: 0.32, green: 0.56, blue: 0.98), Color(red: 0.12, green: 0.32, blue: 0.85)]
         case .idle, .pausedBattery, .pausedSession:
-            // Same blue gradient as the Agent Helper app icon.
+            // Same blue gradient as the Super Agent app icon.
             colors = [Color(red: 0.28, green: 0.56, blue: 0.98), Color(red: 0.10, green: 0.32, blue: 0.80)]
         }
         return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)

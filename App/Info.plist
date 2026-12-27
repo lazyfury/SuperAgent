@@ -5,15 +5,15 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleExecutable</key>
-	<string>AgentHelperApp</string>
+	<string>SuperAgentApp</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.suke.agenthelper</string>
+	<string>com.suke.superagent</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Agent Helper</string>
+	<string>Super Agent</string>
 	<key>CFBundleDisplayName</key>
-	<string>Agent Helper</string>
+	<string>Super Agent</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -31,7 +31,7 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>Copyright © 2025 Agent Helper</string>
+	<string>Copyright © 2025 Super Agent</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>
@@ -41,9 +41,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.suke.agenthelper</string>
+			<string>com.suke.superagent</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>superagent</string>
 				<string>agenthelper</string>
 				<string>keepawake</string>
 			</array>

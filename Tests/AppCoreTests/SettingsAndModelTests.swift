@@ -88,8 +88,8 @@ struct SettingsStoreTests {
     }
 
     @Test func legacyDefaultsAreMigratedOnce() {
-        let legacyName = "AgentHelperLegacy-\(UUID().uuidString)"
-        let newName = "AgentHelperNew-\(UUID().uuidString)"
+        let legacyName = "SuperAgentLegacy-\(UUID().uuidString)"
+        let newName = "SuperAgentNew-\(UUID().uuidString)"
         let legacy = UserDefaults(suiteName: legacyName)!
         let fresh = UserDefaults(suiteName: newName)!
         defer {

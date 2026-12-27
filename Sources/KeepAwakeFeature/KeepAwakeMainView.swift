@@ -229,7 +229,7 @@ public struct KeepAwakeMainView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L10n.t("How it works"))
                 .font(.headline)
-            bullet(L10n.t("Agent Helper uses the macOS power assertion API — the same mechanism as caffeinate. It never changes system settings and never needs root."))
+            bullet(L10n.t("Super Agent uses the macOS power assertion API — the same mechanism as caffeinate. It never changes system settings and never needs root."))
             bullet(L10n.t("Screen on also prevents the system from idle-sleeping. Background only lets the display sleep."))
             bullet(L10n.t("Agents report lifecycle events through hooks (Codex, pi, OpenCode). If an agent crashes or is killed, its lease is released by a process liveness check."))
             bullet(L10n.t("Limitations: lid-close sleep, manual Sleep, and low-battery/thermal forced sleep cannot be prevented."))

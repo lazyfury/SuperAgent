@@ -9,12 +9,12 @@ import Foundation
 @MainActor
 public final class AgentIntegrationService {
     public private(set) var serverError: String?
-    /// True when another Agent Helper process already owns the hook socket.
+    /// True when another Super Agent process already owns the hook socket.
     public private(set) var anotherInstanceRunning = false
     public let socketPath: String
 
     /// Invoked when another process asks this instance to bring up its main
-    /// window (second-launch singleton handoff, `agenthelper://main`).
+    /// window (second-launch singleton handoff, `superagent://main`).
     public var onShowRequested: (@MainActor () -> Void)?
 
     private let socketURL: URL

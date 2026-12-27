@@ -102,7 +102,7 @@ public enum IPCCodec {
 
 public enum SocketPath {
     public static let envKey = "KEEPAWAKE_SOCKET"
-    public static let appSupportSubdirectory = "AgentHelper"
+    public static let appSupportSubdirectory = "SuperAgent"
     public static let socketFileName = "ipc.sock"
 
     /// Primary socket location shared by the app and the CLI. Both are
@@ -131,9 +131,18 @@ public enum SocketPath {
         }
         var urls: [URL] = []
         urls.append(defaultSocketURL(homeDirectory: homeDirectory, environment: environment))
+        // Legacy socket location from Agent Helper v2.x, used when a new CLI
+        // still needs to reach an app launched before the rename.
+        urls.append(
+            homeDirectory
+                .appendingPathComponent("Library/Application Support", isDirectory: true)
+                .appendingPathComponent("AgentHelper", isDirectory: true)
+                .appendingPathComponent(socketFileName)
+        )
         let containers = homeDirectory.appendingPathComponent("Library/Containers", isDirectory: true)
         if let entries = try? FileManager.default.contentsOfDirectory(at: containers, includingPropertiesForKeys: nil) {
-            for entry in entries where entry.lastPathComponent.lowercased().contains("agenthelper")
+            for entry in entries where entry.lastPathComponent.lowercased().contains("superagent")
+                || entry.lastPathComponent.lowercased().contains("agenthelper")
                 || entry.lastPathComponent.lowercased().contains("keepawake") {
                 let sandboxed = entry
                     .appendingPathComponent("Data/Library/Application Support", isDirectory: true)

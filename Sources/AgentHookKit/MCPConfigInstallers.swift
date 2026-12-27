@@ -1,7 +1,7 @@
 import AppCore
 import Foundation
 
-/// Installs the `agenthelper mcp` server entry into an agent's MCP config so
+/// Installs the `superagent mcp` server entry into an agent's MCP config so
 /// the agent can call the `ask_human` tool. Currently implemented for pi
 /// (`~/.pi/agent/mcp.json`); other agents can use the documented snippet.
 public protocol AgentMCPInstaller: Sendable {
@@ -30,7 +30,7 @@ public extension AgentMCPInstaller {
 /// "direct"` declares the tool to the model without needing codemode or a
 /// tool search, and `timeout: 1800` allows the human time to respond.
 public struct PiMCPInstaller: AgentMCPInstaller {
-    public static let serverName = "agenthelper"
+    public static let serverName = "superagent"
     public let agent = "pi"
     public let displayName = "pi"
 
@@ -75,7 +75,7 @@ public struct PiMCPInstaller: AgentMCPInstaller {
                 agent: agent,
                 displayName: displayName,
                 state: .notInstalled,
-                detail: L10n.t("MCP config points to another Agent Helper location. Reinstall to update the command path."),
+                detail: L10n.t("MCP config points to another Super Agent location. Reinstall to update the command path."),
                 needsAttention: true
             )
         } catch {
@@ -99,10 +99,12 @@ public struct PiMCPInstaller: AgentMCPInstaller {
         if let existing = servers[Self.serverName], !(existing is [String: Any]) {
             throw HookInstallError.invalidJSON(url.path)
         }
+        // Drop the entry written by Agent Helper v2.x before the rename.
+        servers.removeValue(forKey: "agenthelper")
         servers[Self.serverName] = [
             "command": cliPath,
             "args": ["mcp"],
-            "description": "Agent Helper: ask_human guidance + Screen Capture, Vision OCR and local image resize tools. Prefer OCR text over screenshots.",
+            "description": "Super Agent: ask_human guidance + Screen Capture, Vision OCR and local image resize tools. Prefer OCR text over screenshots.",
             "exposure": "direct",
             "timeout": 1800,
         ]
@@ -117,6 +119,7 @@ public struct PiMCPInstaller: AgentMCPInstaller {
         var root = original
         guard var servers = root["mcpServers"] as? [String: Any] else { return }
         servers.removeValue(forKey: Self.serverName)
+        servers.removeValue(forKey: "agenthelper")
         if servers.isEmpty {
             root.removeValue(forKey: "mcpServers")
         } else {

@@ -1,16 +1,16 @@
-# KeepAwake — 设计文档
+# Super Agent — 设计文档（v2 多工具重构）
 
 > 版本 0.4（设计稿 + 实现状态）· 目标平台 macOS 14+ · 原生 Swift / SwiftUI + AppKit
-> v2：主应用更名 Agent Helper 并重构为多工具外壳（见 §0）
+> v2：主应用更名 Super Agent 并重构为多工具外壳（见 §0）
 > 状态：M0 / M1 / M1.5 / M2 已实现并通过 156 项单元测试 + 端到端验证（含 OpenCode v2 插件、Human Help 悬浮引导 + MCP 工具、独立的 Screen Capture / OCR 工具与图片缩放）；Browser Control 与 Mac Control 已移除并改用开源替代（见 [open-source-tools.md](./open-source-tools.md)）；M3 仅完成本地打包与 ad-hoc 签名（未做公证/DMG）。
 > 范围：Keep Awake（防止 Mac 空闲睡眠/息屏）+ AI Agent 工作时自动保持唤醒；架构为后续功能留好扩展点，本期不实现。
 > 关联文档：AI Agent Hook 调研与详细设计见 [AGENT-HOOKS.md](./AGENT-HOOKS.md)。
 
 ---
 
-## 0. v2 多工具重构（Agent Helper，分支 `feat/extensions`）
+## 0. v2 多工具重构（Super Agent，分支 `feat/extensions`）
 
-> 2.0.0 起主应用更名为 **Agent Helper**（`AgentHelper.app`，bundle id `com.suke.agenthelper`），Keep Awake 变为其第一个工具；产品从"单一 Keep Awake 应用"升级为可挂载多个工具的外壳。
+> 2.0.0 起主应用更名为 **Super Agent**（`SuperAgent.app`，bundle id `com.suke.superagent`），Keep Awake 变为其第一个工具；产品从"单一 Keep Awake 应用"升级为可挂载多个工具的外壳。
 
 **模块与目录**
 
@@ -18,31 +18,31 @@
 |---|---|
 | `ToolKit`（原 FeatureKit） | `HelperTool` 协议（元数据 + 状态 + 三个视图工厂 + 生命周期）、`ToolRegistry`、`ToolSelection`（Popover/主窗口/深链共享选中工具） |
 | `AppCore` | 领域层与通用设施（Keep Awake 模型/AwakeCoordinator/AgentLeaseStore、ScreenTools 模型/校验、ImageTools、LaunchPresentation、SettingsStore、L10n、AppInfo）；`SettingsStore.migrateLegacyDefaultsIfNeeded` 从旧 bundle id 迁移 `ka.*` |
-| `AgentHookKit` | IPC（`IPCRequest.tool` 新增）、`AgentHookHandling` 协议、`ScreenClient`、MCP 处理器与 Screen Capture / OCR / image_resize 工具目录、CLI/安装器支持 `--tool` 与 `agenthelper` CLI 名、旧 `keepawake` 命令与旧扩展文件（`keepawake.ts`）自动清理 |
+| `AgentHookKit` | IPC（`IPCRequest.tool` 新增）、`AgentHookHandling` 协议、`ScreenClient`、MCP 处理器与 Screen Capture / OCR / image_resize 工具目录、CLI/安装器支持 `--tool` 与 `superagent` CLI 名、旧 `keepawake` 命令与旧扩展文件（`keepawake.ts`）自动清理 |
 | `IntegrationKit` | socket 与路由：`ping`/`show` 由外壳处理，`event` 按 `tool`（缺省 `keep-awake`）分发给已注册的 `AgentHookHandling` |
 | `KeepAwakeFeature` | `KeepAwakeTool: HelperTool, AgentHookHandling`、`AwakeController`（去掉安装器/登录项等外壳职责）、`AwakePanelView`、`KeepAwakeMainView`、`KeepAwakeSettingsView` |
 | `AgentsFeature`（新） | `AgentsTool: HelperTool`（id `agents`）、`AgentIntegrationsController`（hooks 安装/状态、Hook 通道健康）、`AgentsPopoverView`、`AgentsMainView`（同时用于设置页） |
 | `HumanFeature`（新） | `HumanHelpTool: HelperTool, AgentHookHandling`（id `human`，处理 `op: human` 的 request/status/cancel）、`HumanHelpController`（队列/超时/历史）、`HumanHelpWindowController`（悬浮引导卡片 + 目标高亮圈）、`HumanHelpViews`、`HumanHelpLayout` |
 | `ScreenKit` | `SystemScreenDriver`（屏幕录制权限、窗口/显示器枚举、ScreenCaptureKit 分档截图、Vision OCR）；只读 AX 仅用于检测最小化窗口 |
 | `ScreenFeature` | 两个独立 `HelperTool`：`CaptureTool`（id `screen-capture`，`op: capture`）与 `OCRTool`（id `ocr`，`op: ocr`），共享 `ScreenToolController` 与 `ScreenViews` |
-| `AgentHelperApp` | 组合根 `AppEnvironment`、`ShellController`（登录项）、`ShellViews`（`PopoverRootView` / `MainWindowRootView` / `SettingsRootView` / `GeneralSettingsView` / `AboutView`）、窗口/状态栏控制器、URL scheme（`agenthelper://` + 旧 `keepawake://`） |
+| `SuperAgentApp` | 组合根 `AppEnvironment`、`ShellController`（登录项）、`ShellViews`（`PopoverRootView` / `MainWindowRootView` / `SettingsRootView` / `GeneralSettingsView` / `AboutView`）、窗口/状态栏控制器、URL scheme（`superagent://` + 旧 `keepawake://`） |
 
 **UI 变化**
 
-- **Popover**：外壳头部（图标 + Agent Helper + 设置/退出）→ 工具切换条（>1 个工具时：保持唤醒 / Agent 集成，图标+名称胶囊按钮）→ 当前工具固定尺寸面板（Keep Awake 去掉自己的头部；Agents 面板为集成列表 + Hook 通道状态）。`popoverSize` 由 `ShellLayout` 按 `popoverSize(for:toolCount:)` 计算；切换工具时同步 `NSPopover.contentSize` 保持顶部对齐。
-- **主窗口**：改为 760×600 侧边栏布局 — 左侧 App 标识、工具列表（图标/名称/一行状态/活跃圆点）、底部设置…与退出 Agent Helper；右侧为选中工具详情（Keep Awake：状态卡+AI Agent 自动保持卡+工作原理；Agent 集成：Agent 列表含安装/重装/卸载+刷新、Hook 通道卡、工作原理）。
+- **Popover**：外壳头部（图标 + Super Agent + 设置/退出）→ 工具切换条（>1 个工具时：保持唤醒 / Agent 集成，图标+名称胶囊按钮）→ 当前工具固定尺寸面板（Keep Awake 去掉自己的头部；Agents 面板为集成列表 + Hook 通道状态）。`popoverSize` 由 `ShellLayout` 按 `popoverSize(for:toolCount:)` 计算；切换工具时同步 `NSPopover.contentSize` 保持顶部对齐。
+- **主窗口**：改为 760×600 侧边栏布局 — 左侧 App 标识、工具列表（图标/名称/一行状态/活跃圆点）、底部设置…与退出 Super Agent；右侧为选中工具详情（Keep Awake：状态卡+AI Agent 自动保持卡+工作原理；Agent 集成：Agent 列表含安装/重装/卸载+刷新、Hook 通道卡、工作原理）。
 - **设置窗口**：侧边栏布局 — 通用（登录启动、开机时静默启动、运行工具时静默启动、隐藏菜单栏图标）/ 状态悬浮窗 / 保持唤醒 / Agent 集成 / 关于；Keep Awake 的 AI Agent 开关与 TTL 等设置保留在 Keep Awake 页。
 - **菜单栏**：图标改为 `wrench.and.screwdriver(.fill)`（活跃时填充）；标题取各工具 `menuBarTitle` 第一个非空值（Keep Awake 的倒计时或 `AI` 徽标）；右键菜单新增「打开主窗口」。
 - **窗口定位**：`WindowPlacement.restoreOrCenter` 在内容视图布局/尺寸确定后再居中或恢复并钳制到屏幕可见区域（修复 NSHostingController 尚未布局时居中导致窗口偏出屏幕右缘的问题）。
-- **状态悬浮窗**（`AppCore.FloatingPosition/FloatingWidgetLayout` 纯布局 + `AgentHelperApp.FloatingStatusController`/`FloatingStatusView`）：`NSPanel`（borderless、non-activating、`.floating` level、跨 Space、不抢焦点）在桌面显示 **Dock 风格外容器 + 圆形图标瓦片**，无文字。
+- **状态悬浮窗**（`AppCore.FloatingPosition/FloatingWidgetLayout` 纯布局 + `SuperAgentApp.FloatingStatusController`/`FloatingStatusView`）：`NSPanel`（borderless、non-activating、`.floating` level、跨 Space、不抢焦点）在桌面显示 **Dock 风格外容器 + 圆形图标瓦片**，无文字。
   - 外层为 Dock 风格的磨砂玻璃容器：`RoundedRectangle(cornerRadius: 20)` + `.ultraThinMaterial`、上下高光渐变、亮边描边与内描边；内边距水平/垂直各 8pt，瓦片间距 6pt。面板高度 64pt，宽度 = 瓦片数×48 + (瓦片数−1)×6 + 16（1 瓦片 64pt、2 瓦片 118pt、3 瓦片 172pt）。
-  - 瓦片为 **48×48pt 圆形**（与 Dock 应用图标等大，圆形渐变底 + 左上高光 + 细描边、白色 logo、右下角 11pt 状态点）：每个活跃 AI Agent 一个瓦片（`coordinator.leases` 按 agent 聚合：pi=π 橙、codex=`</>` 深灰、opencode=`{}` 青绿、claude-code=`*` 砖橙；绿点=工作中）；手动 Keep Awake 会话追加杯子瓦片（蓝底、绿点）；空闲时为 Agent Helper 扳手瓦片（灰点）；`batteryPaused` / `suppression` 时为 Agent Helper 瓦片（橙点）。悬停 tooltip 给出工具/Agent 名称、会话数或剩余时间；点击瓦片选中 Keep Awake 并打开主窗口。
+  - 瓦片为 **48×48pt 圆形**（与 Dock 应用图标等大，圆形渐变底 + 左上高光 + 细描边、白色 logo、右下角 11pt 状态点）：每个活跃 AI Agent 一个瓦片（`coordinator.leases` 按 agent 聚合：pi=π 橙、codex=`</>` 深灰、opencode=`{}` 青绿、claude-code=`*` 砖橙；绿点=工作中）；手动 Keep Awake 会话追加杯子瓦片（蓝底、绿点）；空闲时为 Super Agent 扳手瓦片（灰点）；`batteryPaused` / `suppression` 时为 Super Agent 瓦片（橙点）。悬停 tooltip 给出工具/Agent 名称、会话数或剩余时间；点击瓦片选中 Keep Awake 并打开主窗口。
   - 位置：`left` / `right` → 面板贴屏幕左/右缘（12pt 边距），垂直居中（`visibleFrame.midY`）；`dockLeft` / `dockRight` → 面板垂直居中于 Dock 预留条（`visibleFrame.minY - screenFrame.minY`，预留条高度 ≥ 面板高度时居中，否则退回底部角落）；`free` → 自由坐标（越界钳制，拖动结束后保存）。面板尺寸随瓦片数变化（由 0.4s 定时器检测状态签名变化后重排）；`NSApplication.didChangeScreenParametersNotification` 触发重算。Dock 图标区无免权限公开 API（CGWindowList 中 Dock 为全屏层），64pt 高的面板在 1280pt 屏约 190pt 的右侧空白区内仍可容纳 1–3 个瓦片。
   - 吸附：`isMovableByWindowBackground` 拖动，`windowDidMove` + 0.25s 防抖后由 `FloatingWidgetLayout.snapTarget` 判定：底部区域（高 max(84, dock高度+24)）左/右 12% 外 → dockLeft/dockRight；左右边缘 30pt → left/right；否则 free 并保存坐标。切换 snapped→free / free 状态变化时保持当前坐标。
-  - 入口：设置 → 状态悬浮窗（显隐/位置 Picker）、菜单栏右键复选「显示状态悬浮窗」、`agenthelper floating show|hide|status|position …`、`agenthelper://floating?show=&position=`。
-- **深链**：`agenthelper://main|settings|floating|icon?show=0/1|hook?...|tool?id=<tool-id>`（`keepawake://` 仍兼容），CLI `agenthelper main|settings|menubar|floating|doctor`。
+  - 入口：设置 → 状态悬浮窗（显隐/位置 Picker）、菜单栏右键复选「显示状态悬浮窗」、`superagent floating show|hide|status|position …`、`superagent://floating?show=&position=`。
+- **深链**：`superagent://main|settings|floating|icon?show=0/1|hook?...|tool?id=<tool-id>`（`keepawake://` 仍兼容），CLI `superagent main|settings|menubar|floating|doctor`。
 - **新增工具方式**：实现 `HelperTool`（需要 hook 事件再实现 `AgentHookHandling`）→ 在 `AppEnvironment` 构造并加入 `ToolRegistry` + `registerHandler`；外壳 UI 自动列出，无需改 shell。
-- **Human Help（“人类 MCP 工具”）**：`agenthelper mcp` 提供 stdio MCP server（JSON-RPC 2.0，暴露 `ask_human`、Screen Capture/OCR 工具与本地 `image_resize`，共 11 个工具）；`ask_human` 参数：`message`（必填）、`title`、`steps[]`、`x/y/width/height`（主显示器左上原点、单位点，点或矩形锚点）、`timeout_seconds`（默认 900，3–7200）。MCP handler 在 `AgentHookKit.MCPProtocol`，通过 `HumanHelpClient` 以 `op: human`（`action: request/status/cancel`）走本地 socket；App 侧 `HumanHelpController` 生成 ticket、排队、超时与历史；`HumanHelpWindowController` 用两个不抢焦点的 borderless `NSPanel`（卡片 + 点击穿透高亮圈）定位：卡片优先在目标下方，放不下则上方，最后钳制到 `visibleFrame`；人类点击完成/取消后写回状态与可选备注，CLI/MCP 轮询到终态并返回 JSON。pi 的 MCP 配置由 `agenthelper mcp install --agent pi` 写入 `~/.pi/agent/mcp.json`（`exposure: direct`、`timeout: 1800`），其他 Agent 手动注册 stdio 命令。
+- **Human Help（“人类 MCP 工具”）**：`superagent mcp` 提供 stdio MCP server（JSON-RPC 2.0，暴露 `ask_human`、Screen Capture/OCR 工具与本地 `image_resize`，共 11 个工具）；`ask_human` 参数：`message`（必填）、`title`、`steps[]`、`x/y/width/height`（主显示器左上原点、单位点，点或矩形锚点）、`timeout_seconds`（默认 900，3–7200）。MCP handler 在 `AgentHookKit.MCPProtocol`，通过 `HumanHelpClient` 以 `op: human`（`action: request/status/cancel`）走本地 socket；App 侧 `HumanHelpController` 生成 ticket、排队、超时与历史；`HumanHelpWindowController` 用两个不抢焦点的 borderless `NSPanel`（卡片 + 点击穿透高亮圈）定位：卡片优先在目标下方，放不下则上方，最后钳制到 `visibleFrame`；人类点击完成/取消后写回状态与可选备注，CLI/MCP 轮询到终态并返回 JSON。pi 的 MCP 配置由 `superagent mcp install --agent pi` 写入 `~/.pi/agent/mcp.json`（`exposure: direct`、`timeout: 1800`），其他 Agent 手动注册 stdio 命令。
 
 ---
 
@@ -52,10 +52,10 @@
 
 - **两个独立工具**：`ScreenFeature` 中的 `CaptureTool`（id `screen-capture`，`op: "capture"`）与 `OCRTool`（id `ocr`，`op: "ocr"`）共享 `ScreenKit.SystemScreenDriver` 和 `ScreenToolController`，在 Popover / 主窗口 / 设置中作为独立工具展示；权限只保留屏幕录制（`CGPreflightScreenCaptureAccess`）。
 - **模型/校验**（`AppCore/ScreenTools.swift`）：`ScreenAction` 白名单（`permissions` / `list_windows` / `screen_info` / `capture_screen|window|region` / `ocr_screen|window|region`）、`ScreenRequest`/`ScreenResult`（`data` 为 `JSONValue`）、`ScreenValidator`（动作归属、必填参数、坐标、`tier=full|l|m|s|xs`、`max_edge` 64–6000、`format=jpeg|png`、`quality` 0.1–1.0、OCR `level=accurate|fast`、`boxes`、`max_chars` 200–50000、`limit` 钳制）；`OCRResultCapper` 在客户端按行截断文本与坐标框。
-- **系统层**（`ScreenKit/ScreenCapture.swift`、`ScreenWindows.swift`、`ScreenOCR.swift`、`SystemScreenDriver.swift`）：窗口列表来自 `CGWindowListCopyWindowInfo`（默认 on-screen layer-0，`all=true` 全量）；`screen_info` 汇总显示器 frame/scale/像素尺寸、光标与前台应用；截图用 ScreenCaptureKit（`SCShareableContent` 1s 缓存 + `SCScreenshotManager.captureImage`，异步桥接同步调用；被遮挡窗口可截，最小化窗口用只读 AX 检测后提示先恢复）；截图存到 `~/Library/Application Support/AgentHelper/captures`（目录 0700/文件 0600，24h 清理、最多 500 张），按目标长边直接缩放并默认 JPEG q0.8；OCR 用 Vision（`zh-Hans` + `en-US`，默认 `accurate`，默认过滤 <0.4 低置信度行，默认只返回纯文本，`boxes=true` 才返回屏幕点坐标框）。
-- **MCP / CLI**：`agenthelper mcp` 暴露 `ask_human` + 6 个截图工具 + 3 个 OCR 工具 + `image_resize`（共 11 个）；`agenthelper capture …` / `agenthelper ocr …` 走 `ScreenClient` 将请求路由到 App，`agenthelper image resize` 与 MCP `image_resize` 直接在本机缩放/转码（不依赖 App 或 IPC）。
+- **系统层**（`ScreenKit/ScreenCapture.swift`、`ScreenWindows.swift`、`ScreenOCR.swift`、`SystemScreenDriver.swift`）：窗口列表来自 `CGWindowListCopyWindowInfo`（默认 on-screen layer-0，`all=true` 全量）；`screen_info` 汇总显示器 frame/scale/像素尺寸、光标与前台应用；截图用 ScreenCaptureKit（`SCShareableContent` 1s 缓存 + `SCScreenshotManager.captureImage`，异步桥接同步调用；被遮挡窗口可截，最小化窗口用只读 AX 检测后提示先恢复）；截图存到 `~/Library/Application Support/SuperAgent/captures`（目录 0700/文件 0600，24h 清理、最多 500 张），按目标长边直接缩放并默认 JPEG q0.8；OCR 用 Vision（`zh-Hans` + `en-US`，默认 `accurate`，默认过滤 <0.4 低置信度行，默认只返回纯文本，`boxes=true` 才返回屏幕点坐标框）。
+- **MCP / CLI**：`superagent mcp` 暴露 `ask_human` + 6 个截图工具 + 3 个 OCR 工具 + `image_resize`（共 11 个）；`superagent capture …` / `superagent ocr …` 走 `ScreenClient` 将请求路由到 App，`superagent image resize` 与 MCP `image_resize` 直接在本机缩放/转码（不依赖 App 或 IPC）。
 - **静默启动**：`LaunchPresentation` 统一决定启动是否显示主窗口——普通打开显示；登录项启动（`keyAELaunchedAsLogInItem` / `--login-item`）与工具后台启动（`--background`）默认静默，可分别由 设置 → 通用 的 `silentLaunchAtLogin` / `silentLaunchForToolRequests` 关闭；URL 启动不弹窗，`--show` 强制显示。`AppLauncher` 使用 `open -n -g … --args --background`，避免并发工具请求触发二次实例 reopen 弹窗。
-- **验证**：156 项单测（`ScreenToolsTests`、`ScreenFeatureTests`、`LaunchPresentationTests`、`AgentHookKitTests` 的 11 个 MCP 工具与 IPC 路由等）；手工验证：`capture list_windows` / `screen_info`、`image resize`、MCP `tools/list` 与 `image_resize`、工具并发拉起/重复后台启动/普通打开/`--login-item` 启动窗口行为；截图与 OCR 真机行为需先给 `dist/AgentHelper.app` 授予屏幕录制权限。
+- **验证**：156 项单测（`ScreenToolsTests`、`ScreenFeatureTests`、`LaunchPresentationTests`、`AgentHookKitTests` 的 11 个 MCP 工具与 IPC 路由等）；手工验证：`capture list_windows` / `screen_info`、`image resize`、MCP `tools/list` 与 `image_resize`、工具并发拉起/重复后台启动/普通打开/`--login-item` 启动窗口行为；截图与 OCR 真机行为需先给 `dist/SuperAgent.app` 授予屏幕录制权限。
 
 ---
 

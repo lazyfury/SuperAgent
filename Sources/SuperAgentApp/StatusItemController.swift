@@ -151,7 +151,7 @@ final class StatusItemController: NSObject {
         menu.addItem(settings)
         menu.addItem(.separator())
         let quit = NSMenuItem(
-            title: L10n.t("Quit Agent Helper"),
+            title: L10n.t("Quit Super Agent"),
             action: #selector(quitFromMenu),
             keyEquivalent: "q"
         )

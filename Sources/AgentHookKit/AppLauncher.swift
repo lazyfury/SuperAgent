@@ -1,6 +1,6 @@
 import Foundation
 
-/// Launches the Agent Helper app bundle in the background when the CLI needs
+/// Launches the Super Agent app bundle in the background when the CLI needs
 /// the app running (hook events, human-help requests). Launch attempts are
 /// rate-limited through a stamp file so a missing/broken app can never turn a
 /// burst of CLI calls into a burst of `open` invocations.

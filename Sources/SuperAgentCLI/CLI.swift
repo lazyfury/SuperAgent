@@ -19,9 +19,9 @@ enum CLI {
         case "ping":
             return runPing()
         case "main", "show":
-            return openURL("agenthelper://main")
+            return openURL("superagent://main")
         case "settings":
-            return openURL("agenthelper://settings")
+            return openURL("superagent://settings")
         case "menubar":
             return runMenubar(args)
         case "floating":
@@ -39,7 +39,7 @@ enum CLI {
         case "doctor":
             return runDoctor()
         case "version", "--version", "-v":
-            print("agenthelper \(AppInfo.version) (Agent Helper)")
+            print("superagent \(AppInfo.version) (Super Agent)")
             return 0
         case "help", "--help", "-h":
             printUsage()
@@ -228,7 +228,7 @@ enum CLI {
             }
             return response.ok ? 0 : 1
         }
-        FileHandle.standardError.write(Data("Agent Helper app is not reachable: \(result.error ?? "unknown")\n".utf8))
+        FileHandle.standardError.write(Data("Super Agent app is not reachable: \(result.error ?? "unknown")\n".utf8))
         return 1
     }
 
@@ -236,7 +236,7 @@ enum CLI {
         let registry = HookInstallerRegistry.standard()
         let home = FileManager.default.homeDirectoryForCurrentUser
         let cliPath = CLIPaths.currentCLIPath()
-        print("agenthelper \(AppInfo.version) (Agent Helper)")
+        print("superagent \(AppInfo.version) (Super Agent)")
         print("cli: \(cliPath)")
         print("socket candidates:")
         for url in SocketPath.candidateSocketURLs() {
@@ -284,15 +284,15 @@ enum CLI {
         let action = (args.first ?? "status").lowercased()
         switch action {
         case "show", "on":
-            return openURL("agenthelper://icon?show=1")
+            return openURL("superagent://icon?show=1")
         case "hide", "off":
-            return openURL("agenthelper://icon?show=0")
+            return openURL("superagent://icon?show=0")
         case "status":
             let hidden = readBoolDefault(key: SettingsStore.Keys.hideMenuBarIcon) ?? false
             print(hidden ? "hidden" : "visible")
             return 0
         default:
-            FileHandle.standardError.write(Data("Usage: agenthelper menubar show|hide|status\n".utf8))
+            FileHandle.standardError.write(Data("Usage: superagent menubar show|hide|status\n".utf8))
             return 2
         }
     }
@@ -414,13 +414,13 @@ enum CLI {
     private static func printHumanUsage() {
         print("""
         USAGE
-          agenthelper human ask --message <text> [--title <text>] [--steps "a;b"]
+          superagent human ask --message <text> [--title <text>] [--steps "a;b"]
                                 [--x <pt> --y <pt> [--width <pt> --height <pt>]]
                                 [--timeout <seconds>] [--agent <name>]
-          agenthelper human status --id <id>
-          agenthelper human cancel --id <id>
+          superagent human status --id <id>
+          superagent human cancel --id <id>
 
-        ask submits a request to the running Agent Helper app (launching it in
+        ask submits a request to the running Super Agent app (launching it in
         the background if needed), shows a floating guidance card at the target
         screen position (top-left origin, points on the primary display), and
         blocks until the human clicks Done or Cancel. Prints JSON:
@@ -502,7 +502,7 @@ enum CLI {
     private static func printCaptureUsage() {
         print("""
         USAGE
-          agenthelper capture <action> [options]
+          superagent capture <action> [options]
 
         ACTIONS
           permissions
@@ -518,7 +518,7 @@ enum CLI {
           --format jpeg|png      Default jpeg.
           --quality <0.1-1.0>    JPEG quality (default 0.8).
 
-        Screenshots are saved under ~/Library/Application Support/AgentHelper/
+        Screenshots are saved under ~/Library/Application Support/SuperAgent/
         captures and return path, pixel size, frame/region and pixel_to_point.
         Full action names (capture_screen, capture_window, capture_region) also
         work. Needs Screen Recording permission. Prints a JSON object; exits 0
@@ -588,7 +588,7 @@ enum CLI {
     private static func printOCRUsage() {
         print("""
         USAGE
-          agenthelper ocr <action> [options]
+          superagent ocr <action> [options]
 
         ACTIONS
           screen [--display <id>] [ocr options]
@@ -736,7 +736,7 @@ enum CLI {
     private static func printImageUsage() {
         print("""
         USAGE
-          agenthelper image resize <input> [--tier full|l|m|s|xs | --max-edge <px>]
+          superagent image resize <input> [--tier full|l|m|s|xs | --max-edge <px>]
                                           [--format jpeg|png] [--quality <0.1-1.0>] [--out <path>]
 
         Standalone image scaling/transcoding helper (no running app required).
@@ -854,14 +854,14 @@ enum CLI {
     private static func printMCPUsage() {
         print("""
         USAGE
-          agenthelper mcp                          run the ask_human MCP server on stdio
-          agenthelper mcp status [--json]          show registered MCP configs
-          agenthelper mcp install   --agent pi | --all
-          agenthelper mcp uninstall --agent pi | --all
+          superagent mcp                          run the ask_human MCP server on stdio
+          superagent mcp status [--json]          show registered MCP configs
+          superagent mcp install   --agent pi | --all
+          superagent mcp uninstall --agent pi | --all
 
-        `install` writes the agenthelper stdio MCP server into pi's
+        `install` writes the superagent stdio MCP server into pi's
         ~/.pi/agent/mcp.json (exposure: direct, timeout: 1800). Other agents:
-        add {"command":"<path>/agenthelper","args":["mcp"]} to their MCP config.
+        add {"command":"<path>/superagent","args":["mcp"]} to their MCP config.
         """)
     }
 
@@ -871,16 +871,16 @@ enum CLI {
         let action = (args.first ?? "status").lowercased()
         switch action {
         case "show", "on":
-            return openURL("agenthelper://floating?show=1")
+            return openURL("superagent://floating?show=1")
         case "hide", "off":
-            return openURL("agenthelper://floating?show=0")
+            return openURL("superagent://floating?show=0")
         case "position":
             let position = args.count > 1 ? args[1] : ""
             guard FloatingPosition(rawValue: position) != nil else {
-                FileHandle.standardError.write(Data("Usage: agenthelper floating position left|right|dockLeft|dockRight|free\n".utf8))
+                FileHandle.standardError.write(Data("Usage: superagent floating position left|right|dockLeft|dockRight|free\n".utf8))
                 return 2
             }
-            return openURL("agenthelper://floating?position=\(position)")
+            return openURL("superagent://floating?position=\(position)")
         case "status":
             let enabled = readBoolDefault(key: SettingsStore.Keys.floatingWidgetEnabled) ?? true
             let position = readStringDefault(key: SettingsStore.Keys.floatingPosition)
@@ -888,7 +888,7 @@ enum CLI {
             print("\(enabled ? "visible" : "hidden") \(position)")
             return 0
         default:
-            FileHandle.standardError.write(Data("Usage: agenthelper floating show|hide|status|position <left|right|dockLeft|dockRight|free>\n".utf8))
+            FileHandle.standardError.write(Data("Usage: superagent floating show|hide|status|position <left|right|dockLeft|dockRight|free>\n".utf8))
             return 2
         }
     }
@@ -984,7 +984,7 @@ enum CLI {
         let fm = FileManager.default
         let dir = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs", isDirectory: true)
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent("AgentHelper-hook.log")
+        let url = dir.appendingPathComponent("SuperAgent-hook.log")
         let formatter = ISO8601DateFormatter()
         let line = "\(formatter.string(from: Date())) \(message)\n"
         guard let data = line.data(using: .utf8) else { return }
@@ -999,33 +999,33 @@ enum CLI {
 
     private static func printUsage() {
         print("""
-        agenthelper — CLI and hook helper for Agent Helper
+        superagent — CLI and hook helper for Super Agent
 
         USAGE
-          agenthelper hook [--tool <id>] --agent <name> --event <Event> [--pid <pid>] [--session <id>]
-          agenthelper hooks status [--json]
-          agenthelper hooks install --agent <name> | --all
-          agenthelper hooks uninstall --agent <name> | --all
-          agenthelper ping
-          agenthelper main                      open the main window
-          agenthelper settings                  open the Settings window
-          agenthelper menubar show|hide|status  show/hide the menu bar icon (or print its state)
-          agenthelper floating show|hide|status  show/hide the floating status panel (or print its state)
-          agenthelper floating position <left|right|dockLeft|dockRight|free>
-          agenthelper human ask --message <text> [--title <text>] [--steps "a;b"]
+          superagent hook [--tool <id>] --agent <name> --event <Event> [--pid <pid>] [--session <id>]
+          superagent hooks status [--json]
+          superagent hooks install --agent <name> | --all
+          superagent hooks uninstall --agent <name> | --all
+          superagent ping
+          superagent main                      open the main window
+          superagent settings                  open the Settings window
+          superagent menubar show|hide|status  show/hide the menu bar icon (or print its state)
+          superagent floating show|hide|status  show/hide the floating status panel (or print its state)
+          superagent floating position <left|right|dockLeft|dockRight|free>
+          superagent human ask --message <text> [--title <text>] [--steps "a;b"]
                                 [--x <pt> --y <pt> [--width <pt> --height <pt>]]
                                 [--timeout <seconds>] [--agent <name>]
-          agenthelper human status --id <id> | cancel --id <id>
-          agenthelper capture <action> [options]  Screen Capture: windows, screen_info, screenshots
-          agenthelper ocr <action> [options]      Vision OCR: screen, window, region text
-          agenthelper image resize <input> [--tier ...] [--max-edge px] [--format jpeg|png] [--quality q] [--out path]
-          agenthelper mcp                       run the MCP server on stdio (ask_human + screen/OCR/image tools)
-          agenthelper mcp status|install|uninstall [--agent pi|--all] [--json]
-          agenthelper doctor
-          agenthelper version
+          superagent human status --id <id> | cancel --id <id>
+          superagent capture <action> [options]  Screen Capture: windows, screen_info, screenshots
+          superagent ocr <action> [options]      Vision OCR: screen, window, region text
+          superagent image resize <input> [--tier ...] [--max-edge px] [--format jpeg|png] [--quality q] [--out path]
+          superagent mcp                       run the MCP server on stdio (ask_human + screen/OCR/image tools)
+          superagent mcp status|install|uninstall [--agent pi|--all] [--json]
+          superagent doctor
+          superagent version
 
         The hook command reads the agent's JSON payload from stdin (when present),
-        sends a single line over the Agent Helper socket and always exits 0 so it
+        sends a single line over the Super Agent socket and always exits 0 so it
         can never disturb the calling agent. --tool defaults to "keep-awake".
         """)
     }
@@ -1033,9 +1033,9 @@ enum CLI {
     private static func printHooksUsage() {
         print("""
         USAGE
-          agenthelper hooks status [--json]
-          agenthelper hooks install --agent <name> | --all
-          agenthelper hooks uninstall --agent <name> | --all
+          superagent hooks status [--json]
+          superagent hooks install --agent <name> | --all
+          superagent hooks uninstall --agent <name> | --all
 
         Agents: codex, pi, claude-code, opencode
         """)

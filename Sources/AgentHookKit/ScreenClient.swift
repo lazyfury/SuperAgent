@@ -2,7 +2,7 @@ import AppCore
 import Foundation
 
 /// CLI/MCP-side client for the standalone Screen Capture and OCR tools. Sends
-/// one `op: capture` or `op: ocr` request to the running Agent Helper app
+/// one `op: capture` or `op: ocr` request to the running Super Agent app
 /// (launching it in the background if needed) so captures and Vision OCR run
 /// with the app's Screen Recording permission.
 public enum ScreenClient {
@@ -46,13 +46,13 @@ public enum ScreenClient {
                     }
                     return result
                 }
-                return ScreenResult.failure(response.error ?? "Agent Helper returned no screen result")
+                return ScreenResult.failure(response.error ?? "Super Agent returned no screen result")
             }
             if sent.connectedPath != nil {
                 // The request reached the app; never resend it (capture/OCR may
                 // still be running) — just report the timeout clearly.
                 let seconds = Double(min(socketTimeout, remaining)) / 1000.0
-                return ScreenResult.failure(String(format: "Timed out waiting for Agent Helper after %.1fs.", seconds))
+                return ScreenResult.failure(String(format: "Timed out waiting for Super Agent after %.1fs.", seconds))
             }
             if launchIfNeeded, !launched {
                 launched = true
@@ -60,6 +60,6 @@ public enum ScreenClient {
             }
             Thread.sleep(forTimeInterval: 0.2)
         }
-        return ScreenResult.failure("Agent Helper app is not reachable")
+        return ScreenResult.failure("Super Agent app is not reachable")
     }
 }

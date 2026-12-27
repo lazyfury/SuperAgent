@@ -8,7 +8,7 @@ import Foundation
 ///
 /// The handler is transport-independent so it can be unit-tested: feed it one
 /// line and inspect the response line.
-public final class AgentHelperMCPHandler {
+public final class SuperAgentMCPHandler {
     public typealias AskHandler = (HumanHelpRequest) -> HumanHelpClient.Result
     public typealias CaptureHandler = (ScreenRequest) -> ScreenResult
     public typealias OCRHandler = (ScreenRequest) -> ScreenResult
@@ -212,7 +212,7 @@ public final class AgentHelperMCPHandler {
         }
         return encodeToolResult(
             id: id,
-            text: "Error: \(result.error ?? "Could not reach Agent Helper")",
+            text: "Error: \(result.error ?? "Could not reach Super Agent")",
             isError: true
         )
     }

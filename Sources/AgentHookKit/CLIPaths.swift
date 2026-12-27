@@ -2,18 +2,18 @@ import AppCore
 import Foundation
 
 public enum CLIPaths {
-    public static let cliName = "agenthelper"
-    public static let appName = "AgentHelper.app"
-    public static let marker = "agenthelper hook"
+    public static let cliName = "superagent"
+    public static let appName = "SuperAgent.app"
+    public static let marker = "superagent hook"
     /// Tool id used by Keep Awake hooks (kept for legacy command detection).
     public static let keepAwakeToolID = "keep-awake"
-    /// Tool id for the human-help overlay (`agenthelper human …` / MCP).
+    /// Tool id for the human-help overlay (`superagent human …` / MCP).
     public static let humanToolID = "human"
     /// Tool id for the standalone screen capture tool.
     public static let captureToolID = "screen-capture"
     /// Tool id for the standalone OCR tool.
     public static let ocrToolID = "ocr"
-    public static let mcpServerName = "agenthelper-human"
+    public static let mcpServerName = "superagent-human"
 
     /// Absolute path of the `keepawake` CLI to embed in hook configuration.
     public static func currentCLIPath() -> String {

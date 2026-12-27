@@ -16,8 +16,8 @@ public struct ScreenPopoverView: View {
     private var symbol: String { isOCR ? "text.viewfinder" : "camera.viewfinder" }
     private var hint: String {
         isOCR
-            ? L10n.t("Agents can read screen, window or region text via MCP ocr_* tools or `agenthelper ocr`.")
-            : L10n.t("Agents can list windows and capture screenshots via MCP capture_* tools or `agenthelper capture`.")
+            ? L10n.t("Agents can read screen, window or region text via MCP ocr_* tools or `superagent ocr`.")
+            : L10n.t("Agents can list windows and capture screenshots via MCP capture_* tools or `superagent capture`.")
     }
 
     public var body: some View {
@@ -142,7 +142,7 @@ public struct ScreenMainView: View {
                     .controlSize(.small)
                 }
             }
-            Text(L10n.t("If macOS does not list Agent Helper in System Settings, click Grant… once to register it, then enable the switch."))
+            Text(L10n.t("If macOS does not list Super Agent in System Settings, click Grant… once to register it, then enable the switch."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -229,13 +229,13 @@ public struct ScreenMainView: View {
             Text(L10n.t("How agents use it"))
                 .font(.headline)
             Text(isOCR
-                ? L10n.t("MCP tools: ocr_screen, ocr_window, ocr_region. Plain text by default (capped at max_chars, default 6000); boxes=true adds screen-point line boxes. CLI: `agenthelper ocr screen|window|region`.")
-                : L10n.t("MCP tools: permissions, list_windows, screen_info, capture_screen, capture_window, capture_region. Captures default to tier m (1280px long edge) JPEG q0.8 and return pixel_to_point. CLI: `agenthelper capture screen|window|region|list_windows|screen_info`."))
+                ? L10n.t("MCP tools: ocr_screen, ocr_window, ocr_region. Plain text by default (capped at max_chars, default 6000); boxes=true adds screen-point line boxes. CLI: `superagent ocr screen|window|region`.")
+                : L10n.t("MCP tools: permissions, list_windows, screen_info, capture_screen, capture_window, capture_region. Captures default to tier m (1280px long edge) JPEG q0.8 and return pixel_to_point. CLI: `superagent capture screen|window|region|list_windows|screen_info`."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if !isOCR {
-                Text(L10n.t("Image resizing is separate: `image_resize` MCP tool or `agenthelper image resize <input>` (no app required)."))
+                Text(L10n.t("Image resizing is separate: `image_resize` MCP tool or `superagent image resize <input>` (no app required)."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

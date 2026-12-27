@@ -117,7 +117,7 @@ public final class SystemScreenDriver: ScreenControlling {
             return .failure("Unknown action '\(request.action)'.")
         }
         if action.requiresScreenRecording, !CGPreflightScreenCaptureAccess() {
-            return .failure("Screen Recording permission is required. Grant it in Agent Helper → Settings → Screen Capture/OCR (or System Settings → Privacy & Security → Screen Recording).")
+            return .failure("Screen Recording permission is required. Grant it in Super Agent → Settings → Screen Capture/OCR (or System Settings → Privacy & Security → Screen Recording).")
         }
 
         switch action {

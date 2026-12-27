@@ -1,6 +1,6 @@
 # 开源替代工具直接用指南（浏览器控制 / 电脑控制）
 
-> 调研时间：2026-12。Agent Helper 现已**移除内置 Browser Control 与 Mac Control（点击/输入/AX/窗口操作）**，只保留独立的 **Screen Capture（截图）**、**OCR** 与 **Image Resize（图片缩放）** 工具。需要浏览器操作或电脑控制时，优先直接使用下面这些成熟开源项目——不需要先改 Agent Helper。
+> 调研时间：2026-12。Super Agent 现已**移除内置 Browser Control 与 Mac Control（点击/输入/AX/窗口操作）**，只保留独立的 **Screen Capture（截图）**、**OCR** 与 **Image Resize（图片缩放）** 工具。需要浏览器操作或电脑控制时，优先直接使用下面这些成熟开源项目——不需要先改 Super Agent。
 >
 > 星标/版本会变化，接入前请以项目 README 为准；本机已确认有 `node`（v26）、`npm`（11）、`brew`、`npx`。
 
@@ -13,10 +13,10 @@
 | 复杂自动化、表单、上传、等待、截图/PDF、隔离 profile | `playwright-mcp` | `chrome-devtools-mcp` |
 | 高层任务型网页操作（自然语言目标驱动） | `browser-use`（Python 生态） | Playwright MCP |
 | macOS 应用/窗口观察与点击输入（AX 优先，省 token） | `agent-desktop`（`openclaw` 生态） | `Peekaboo` |
-| 截图 + OCR + AX 合并“看一眼屏幕再操作” | `Peekaboo`（`see` 命令/MCP） | Agent Helper 自带截图/OCR + `agent-desktop`/`Peekaboo` 执行输入 |
+| 截图 + OCR + AX 合并“看一眼屏幕再操作” | `Peekaboo`（`see` 命令/MCP） | Super Agent 自带截图/OCR + `agent-desktop`/`Peekaboo` 执行输入 |
 | AppleScript / JXA 脚本封装成 MCP | `macos-automator-mcp` | 直接用 `osascript` + CLI |
 
-> 如果你只需要**读屏文字或截图**，继续用本仓库的 `agenthelper ocr ...` / `agenthelper capture ...` / `image_resize` 即可（无需额外授权，只需屏幕录制）。外部浏览器/电脑控制工具通常还需要它们自己的 TCC 权限。
+> 如果你只需要**读屏文字或截图**，继续用本仓库的 `superagent ocr ...` / `superagent capture ...` / `image_resize` 即可（无需额外授权，只需屏幕录制）。外部浏览器/电脑控制工具通常还需要它们自己的 TCC 权限。
 
 ## 2. 浏览器控制类
 
@@ -30,7 +30,7 @@ npx -y chrome-devtools-mcp@latest --help
 npx -y chrome-devtools-mcp@latest --slim   # slim 模式暴露更少工具，省上下文
 ```
 
-- 作为 MCP 接入（示例：pi 的 `~/.pi/agent/mcp.json`，按需手动添加；不要覆盖已有 `agenthelper` 项）：
+- 作为 MCP 接入（示例：pi 的 `~/.pi/agent/mcp.json`，按需手动添加；不要覆盖已有 `superagent` 项）：
 
 ```json
 {
@@ -85,7 +85,7 @@ npm i -g agent-desktop
 brew install agent-desktop
 ```
 
-装好后按 README 启动其 MCP/CLI；首次使用需要在“系统设置 → 隐私与安全性”里为实际运行的可执行文件授予辅助功能/屏幕录制等 TCC 权限（与 Agent Helper 的授权互相独立）。
+装好后按 README 启动其 MCP/CLI；首次使用需要在“系统设置 → 隐私与安全性”里为实际运行的可执行文件授予辅助功能/屏幕录制等 TCC 权限（与 Super Agent 的授权互相独立）。
 
 ### 3.2 `openclaw/Peekaboo`
 - 仓库：<https://github.com/openclaw/Peekaboo>（MIT）
@@ -116,20 +116,20 @@ npx -y @steipete/peekaboo --help
 3. **确定性 macOS 自动化**：`macos-automator-mcp` 或直接 `osascript`，少用坐标点击。
 4. **不要一次全装**：每个 MCP server 的 tools 都会进入每次会话上下文；只启用当前需要的 1–2 个，并优先选 `--slim` 或按需 CLI 调用。
 
-## 5. 从 Agent Helper 迁移的对照
+## 5. 从 Super Agent 迁移的对照
 
-| 原 Agent Helper 能力 | 现在怎么做 |
+| 原 Super Agent 能力 | 现在怎么做 |
 |---|---|
 | `browser_open` / `browser_read` / `browser_tabs` / `browser_eval` 等 | 外部浏览器 MCP（上方第 2 节）；搜索/读文本优先 `chrome-devtools-mcp` 或直接 HTTP/CLI 抓取 |
 | `click` / `type_text` / `press_key` / `ax_press` | `agent-desktop` / `Peekaboo` / `macos-automator-mcp`（按需选一个） |
 | `ui_elements` / 窗口聚焦移动最小化 | 外部桌面 MCP（`agent-desktop` / `Peekaboo`） |
-| `list_windows` / `screen_info` / `capture_*` / `ocr_*` | 保留：Agent Helper 内置 `screen-capture` / `ocr` 工具或 `agenthelper capture/ocr` |
-| 图片缩放 | 保留：MCP `image_resize` 或 `agenthelper image resize`（纯本地，无需 App） |
-| Chrome 扩展桥接文件 | 已不再生成；如曾在 Chrome 加载旧扩展，请在 `chrome://extensions` 中移除该扩展，并删除 `~/Library/Application Support/AgentHelper/browser-extension/`（如仍存在） |
+| `list_windows` / `screen_info` / `capture_*` / `ocr_*` | 保留：Super Agent 内置 `screen-capture` / `ocr` 工具或 `superagent capture/ocr` |
+| 图片缩放 | 保留：MCP `image_resize` 或 `superagent image resize`（纯本地，无需 App） |
+| Chrome 扩展桥接文件 | 已不再生成；如曾在 Chrome 加载旧扩展，请在 `chrome://extensions` 中移除该扩展，并删除 `~/Library/Application Support/SuperAgent/browser-extension/`（如仍存在） |
 
 ## 6. 接入注意
 
-- **TCC 权限**：Agent Helper、外部桌面工具、终端/Node 进程是不同权限主体；在系统设置里分别授权，ad-hoc 重签名后可能需要重新授权。换可执行文件路径也可能导致需要重新勾选。
+- **TCC 权限**：Super Agent、外部桌面工具、终端/Node 进程是不同权限主体；在系统设置里分别授权，ad-hoc 重签名后可能需要重新授权。换可执行文件路径也可能导致需要重新勾选。
 - **上下文成本**：MCP 工具描述和返回内容都会占 token；优先选择返回纯文本/结构化结果、可截断输出的工具，避免默认返回整屏截图或巨大 AX 树。
 - **安全边界**：MCP server 是本地进程，不等同于安全沙箱；只接入可信开源项目，不要把 token/密码写进仓库或提示词。
-- **本仓库不自动修改你的 MCP 配置**：上面的 JSON 是手动接入示例；目前 `~/.pi/agent/mcp.json` 中仍只有 `agenthelper`。
+- **本仓库不自动修改你的 MCP 配置**：上面的 JSON 是手动接入示例；目前 `~/.pi/agent/mcp.json` 中仍只有 `superagent`。

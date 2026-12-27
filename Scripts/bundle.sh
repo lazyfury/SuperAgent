@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Agent Helper and assembles dist/AgentHelper.app without requiring Xcode.
+# Builds Super Agent and assembles dist/SuperAgent.app without requiring Xcode.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -7,7 +7,7 @@ CONFIG="${CONFIG:-release}"
 VERSION="${MARKETING_VERSION:-2.0.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-2}"
 IDENTITY="${CODE_SIGN_IDENTITY:--}"
-APP="$PWD/dist/AgentHelper.app"
+APP="$PWD/dist/SuperAgent.app"
 ARCH_ARGS=""
 if [ "${UNIVERSAL:-0}" = "1" ]; then
   ARCH_ARGS="--arch arm64 --arch x86_64"
@@ -21,9 +21,9 @@ echo "==> assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-cp "$BIN_DIR/AgentHelperApp" "$APP/Contents/MacOS/AgentHelperApp"
-cp "$BIN_DIR/agenthelper" "$APP/Contents/MacOS/agenthelper"
-chmod +x "$APP/Contents/MacOS/AgentHelperApp" "$APP/Contents/MacOS/agenthelper"
+cp "$BIN_DIR/SuperAgentApp" "$APP/Contents/MacOS/SuperAgentApp"
+cp "$BIN_DIR/superagent" "$APP/Contents/MacOS/superagent"
+chmod +x "$APP/Contents/MacOS/SuperAgentApp" "$APP/Contents/MacOS/superagent"
 
 cp App/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist" >/dev/null
@@ -56,7 +56,7 @@ else
   codesign --force --deep --options runtime --sign "$IDENTITY" "$APP"
 fi
 
-# Remove the legacy KeepAwake ≤ 1.x bundle from dist (hooks are reinstalled by agenthelper).
-rm -rf "$PWD/dist/KeepAwake.app"
+# Remove legacy bundles from dist (hooks are reinstalled by superagent).
+rm -rf "$PWD/dist/KeepAwake.app" "$PWD/dist/AgentHelper.app"
 
 echo "Built $APP"

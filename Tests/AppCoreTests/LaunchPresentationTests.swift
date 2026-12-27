@@ -4,7 +4,7 @@ import Testing
 struct LaunchPresentationTests {
     @Test func normalDoubleClickShowsMainWindow() {
         #expect(LaunchPresentation.shouldShowMainWindow(
-            arguments: ["AgentHelperApp"],
+            arguments: ["SuperAgentApp"],
             launchedAsLoginItem: false,
             launchedViaURL: false
         ))
@@ -12,20 +12,20 @@ struct LaunchPresentationTests {
 
     @Test func loginItemIsSilentByDefaultButCanShow() {
         #expect(!LaunchPresentation.shouldShowMainWindow(
-            arguments: ["AgentHelperApp"],
+            arguments: ["SuperAgentApp"],
             launchedAsLoginItem: true,
             launchedViaURL: false,
             silentAtLogin: true
         ))
         #expect(LaunchPresentation.shouldShowMainWindow(
-            arguments: ["AgentHelperApp"],
+            arguments: ["SuperAgentApp"],
             launchedAsLoginItem: true,
             launchedViaURL: false,
             silentAtLogin: false
         ))
         // Explicit --login-item marker (used by launch agents) behaves the same.
         #expect(!LaunchPresentation.shouldShowMainWindow(
-            arguments: ["AgentHelperApp", "--login-item"],
+            arguments: ["SuperAgentApp", "--login-item"],
             launchedAsLoginItem: false,
             launchedViaURL: false
         ))
@@ -33,13 +33,13 @@ struct LaunchPresentationTests {
 
     @Test func toolBackgroundLaunchIsSilentByDefaultButCanShow() {
         #expect(!LaunchPresentation.shouldShowMainWindow(
-            arguments: ["AgentHelperApp", "--background"],
+            arguments: ["SuperAgentApp", "--background"],
             launchedAsLoginItem: false,
             launchedViaURL: false,
             silentForToolRequests: true
         ))
         #expect(LaunchPresentation.shouldShowMainWindow(
-            arguments: ["AgentHelperApp", "--background"],
+            arguments: ["SuperAgentApp", "--background"],
             launchedAsLoginItem: false,
             launchedViaURL: false,
             silentForToolRequests: false
@@ -48,12 +48,12 @@ struct LaunchPresentationTests {
 
     @Test func urlLaunchStaysSilentAndShowFlagWins() {
         #expect(!LaunchPresentation.shouldShowMainWindow(
-            arguments: ["AgentHelperApp"],
+            arguments: ["SuperAgentApp"],
             launchedAsLoginItem: false,
             launchedViaURL: true
         ))
         #expect(LaunchPresentation.shouldShowMainWindow(
-            arguments: ["AgentHelperApp", "--show"],
+            arguments: ["SuperAgentApp", "--show"],
             launchedAsLoginItem: false,
             launchedViaURL: true,
             silentAtLogin: true,

@@ -186,7 +186,7 @@ public struct HumanHelpPopoverView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                Text(L10n.t("Agents ask for help through the ask_human MCP tool or `agenthelper human ask`."))
+                Text(L10n.t("Agents ask for help through the ask_human MCP tool or `superagent human ask`."))
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -332,11 +332,11 @@ public struct HumanHelpMainView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L10n.t("How agents ask you"))
                 .font(.headline)
-            Text(L10n.t("Agents call the ask_human MCP tool (register `agenthelper mcp` in their MCP settings) or run the CLI:"))
+            Text(L10n.t("Agents call the ask_human MCP tool (register `superagent mcp` in their MCP settings) or run the CLI:"))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("agenthelper human ask --message \"…\" --x 400 --y 300")
+            Text("superagent human ask --message \"…\" --x 400 --y 300")
                 .font(.caption.monospaced())
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)

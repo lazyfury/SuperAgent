@@ -20,7 +20,7 @@ killall Dock
 
 ## 原型实现
 
-目标：`DockUIPrototype`（`swift run dockui`），独立可执行文件，不影响 Agent Helper。
+目标：`DockUIPrototype`（`swift run dockui`），独立可执行文件，不影响 Super Agent。
 
 | 文件 | 作用 |
 |---|---|

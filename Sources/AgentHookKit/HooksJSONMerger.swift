@@ -25,14 +25,14 @@ enum HooksJSONMerger {
         return "/bin/sh -c \(singleQuote(inner))"
     }
 
-    /// Matches entries written by Agent Helper (any tool) and by the legacy
+    /// Matches entries written by Super Agent (any tool) and by the legacy
     /// KeepAwake ≤ 1.x CLI (`keepawake hook --agent <agent> --event <event>`),
     /// so reinstalling or uninstalling cleans up old commands too.
     static func isOurCommand(_ command: String?, agent: String, tool: String) -> Bool {
         guard let command else { return false }
         guard command.contains("--agent \(agent)") else { return false }
-        let isNewFormat = command.contains("agenthelper") && command.contains("hook")
-            && command.contains("--tool \(tool)")
+        let isNewFormat = (command.contains("superagent") || command.contains("agenthelper"))
+            && command.contains("hook") && command.contains("--tool \(tool)")
         let isLegacyKeepAwake = tool == CLIPaths.keepAwakeToolID
             && command.contains("keepawake hook")
         return isNewFormat || isLegacyKeepAwake

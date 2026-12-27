@@ -201,7 +201,7 @@ public struct AgentsMainView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L10n.t("How it works"))
                 .font(.headline)
-            bullet(L10n.t("Hooks call the bundled agenthelper CLI, which sends lifecycle events over a local UNIX socket. No root access, network access, or agent plugins beyond the hooks are required."))
+            bullet(L10n.t("Hooks call the bundled superagent CLI, which sends lifecycle events over a local UNIX socket. No root access, network access, or agent plugins beyond the hooks are required."))
             bullet(L10n.t("Codex asks you to trust new hooks once; pi and OpenCode pick up their files on reload or restart."))
         }
         .padding(16)

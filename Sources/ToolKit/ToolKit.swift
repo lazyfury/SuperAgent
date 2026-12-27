@@ -13,7 +13,7 @@ public struct ToolStatusSummary: Equatable, Sendable {
     }
 }
 
-/// A tool is a self-contained feature hosted by the Agent Helper shell.
+/// A tool is a self-contained feature hosted by the Super Agent shell.
 /// The shell owns the menu bar item, popover chrome, main window and settings
 /// window; a tool only contributes its panels and metadata.
 @MainActor

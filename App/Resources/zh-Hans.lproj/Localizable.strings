@@ -1,4 +1,4 @@
-/* Agent Helper — Simplified Chinese (zh-Hans) */
+/* Super Agent — Simplified Chinese (zh-Hans) */
 
 "%@ hooks installed." = "已安装 %@ 的钩子。";
 "%@ hooks removed." = "已移除 %@ 的钩子。";
@@ -14,17 +14,17 @@
 "AI Agents" = "AI Agent";
 "AI agent" = "AI Agent";
 "About" = "关于";
-"Agent Helper Settings" = "Agent Helper 设置";
-"Agent Helper keeps running after the icon is hidden. To bring it back, open Settings via agenthelper://settings or run `agenthelper settings`." = "隐藏图标后 Agent Helper 仍在后台运行。要恢复图标，请打开 agenthelper://settings，或在终端运行 `agenthelper settings`，然后在设置中关闭「隐藏菜单栏图标」。";
-"Agent Helper lives in your menu bar and hosts small tools for working with AI coding agents. Keep Awake is the first tool; more can be added without changing the shell." = "Agent Helper 常驻菜单栏，提供一组用于配合 AI 编程 Agent 的小工具。Keep Awake 是第一个工具，后续可以在不改动外壳的情况下继续增加。";
-"Agent Helper uses the macOS power assertion API — the same mechanism as caffeinate. It never changes system settings and never needs root." = "Agent Helper 使用 macOS 电源断言 API —— 与 caffeinate 相同机制。不修改任何系统设置，也无需 root 权限。";
+"Super Agent Settings" = "Super Agent 设置";
+"Super Agent keeps running after the icon is hidden. To bring it back, open Settings via superagent://settings or run `superagent settings`." = "隐藏图标后 Super Agent 仍在后台运行。要恢复图标，请打开 superagent://settings，或在终端运行 `superagent settings`，然后在设置中关闭「隐藏菜单栏图标」。";
+"Super Agent lives in your menu bar and hosts small tools for working with AI coding agents. Keep Awake is the first tool; more can be added without changing the shell." = "Super Agent 常驻菜单栏，提供一组用于配合 AI 编程 Agent 的小工具。Keep Awake 是第一个工具，后续可以在不改动外壳的情况下继续增加。";
+"Super Agent uses the macOS power assertion API — the same mechanism as caffeinate. It never changes system settings and never needs root." = "Super Agent 使用 macOS 电源断言 API —— 与 caffeinate 相同机制。不修改任何系统设置，也无需 root 权限。";
 "Agent Integrations" = "Agent 集成";
 "Agent hooks are installed and repaired in the Agent Integrations tool." = "Agent hooks 在「Agent 集成」工具中安装与修复。";
 "Agents" = "Agent";
 "Agents are still running. The next prompt will resume." = "Agent 仍在运行，下次对话会自动恢复。";
 "Agents report lifecycle events through hooks (Codex, pi, OpenCode). If an agent crashes or is killed, its lease is released by a process liveness check." = "Agent 通过 hooks（Codex、pi、OpenCode）上报生命周期事件；若 Agent 崩溃或被强杀，会通过进程存活检测自动释放。";
-"Agents report lifecycle events through hooks. Once installed, the mapping is applied inside Agent Helper, so rule updates never require editing agent configs." = "Agent 通过 hooks 上报生命周期事件。安装一次后，事件映射在 Agent Helper 内部完成，更新规则无需再修改 Agent 配置。";
-"Approve Agent Helper in System Settings → General → Login Items." = "请在 系统设置 → 通用 → 登录项 中允许 Agent Helper。";
+"Agents report lifecycle events through hooks. Once installed, the mapping is applied inside Super Agent, so rule updates never require editing agent configs." = "Agent 通过 hooks 上报生命周期事件。安装一次后，事件映射在 Super Agent 内部完成，更新规则无需再修改 Agent 配置。";
+"Approve Super Agent in System Settings → General → Login Items." = "请在 系统设置 → 通用 → 登录项 中允许 Super Agent。";
 "Background" = "仅后台";
 "Background only" = "仅后台运行（允许息屏）";
 "Battery guard" = "电量保护";
@@ -52,8 +52,8 @@
 "Hook channel unavailable" = "Hook 通道不可用";
 "Hook socket unavailable" = "Hook 套接字不可用";
 "Hook socket: %@" = "Hook 套接字：%@";
-"Hooks call the bundled agenthelper CLI, which sends lifecycle events over a local UNIX socket. No root access, network access, or agent plugins beyond the hooks are required." = "Hook 会调用内置的 agenthelper CLI，通过本地 UNIX 套接字发送生命周期事件。除 hooks 外无需 root 权限、网络访问或额外插件。";
-"Hooks point to another Agent Helper location. Reinstall to update the command path." = "Hook 指向了另一个 Agent Helper 位置（App 可能被移动过），请重新安装以更新命令路径。";
+"Hooks call the bundled superagent CLI, which sends lifecycle events over a local UNIX socket. No root access, network access, or agent plugins beyond the hooks are required." = "Hook 会调用内置的 superagent CLI，通过本地 UNIX 套接字发送生命周期事件。除 hooks 外无需 root 权限、网络访问或额外插件。";
+"Hooks point to another Super Agent location. Reinstall to update the command path." = "Hook 指向了另一个 Super Agent 位置（App 可能被移动过），请重新安装以更新命令路径。";
 "How it works" = "工作原理";
 "Idle timeout (when process is unknown)" = "空闲超时（无法识别进程时）";
 "Indefinitely" = "无限期";
@@ -70,9 +70,9 @@
 "Keeping awake" = "保持唤醒中";
 "Launch at login" = "登录时启动";
 "Start silently at login" = "开机时静默启动";
-"Keep Agent Helper in the menu bar at login without opening the main window." = "开机登录启动后仅驻留菜单栏，不弹出主窗口。";
+"Keep Super Agent in the menu bar at login without opening the main window." = "开机登录启动后仅驻留菜单栏，不弹出主窗口。";
 "Start silently when tools run" = "运行工具时静默启动";
-"Keep Agent Helper in the menu bar when CLI, MCP or hook requests launch it, without opening the main window." = "CLI、MCP 或 Hook 请求自动拉起 Agent Helper 时仅驻留菜单栏，不弹出主窗口。";
+"Keep Super Agent in the menu bar when CLI, MCP or hook requests launch it, without opening the main window." = "CLI、MCP 或 Hook 请求自动拉起 Super Agent 时仅驻留菜单栏，不弹出主窗口。";
 "Left edge" = "屏幕左侧";
 "Left of Dock" = "Dock 左侧";
 "Limitations: lid-close sleep, manual Sleep, and low-battery/thermal forced sleep cannot be prevented." = "无法阻止：合盖睡眠、手动「睡眠」、低电量或热保护导致的强制睡眠。";
@@ -98,7 +98,7 @@
 "Plugged in · %d%%" = "已接电源 · %d%%";
 "Position" = "位置";
 "Power source unknown" = "电源状态未知";
-"Quit Agent Helper" = "退出 Agent Helper";
+"Quit Super Agent" = "退出 Super Agent";
 "Refresh" = "刷新";
 "Reinstall" = "重新安装";
 "Reload OpenCode (opencode reload) or restart it to activate." = "执行 opencode reload 或重启 OpenCode 后生效。";
@@ -123,9 +123,9 @@
 "Tools" = "工具";
 "Uninstall" = "卸载";
 "Working" = "正在工作";
-"MCP config points to another Agent Helper location. Reinstall to update the command path." = "MCP 配置指向了另一个 Agent Helper 位置，请重新安装以更新命令路径。";
-"Agents ask for help through the ask_human MCP tool or `agenthelper human ask`." = "Agent 通过 ask_human MCP 工具或 `agenthelper human ask` 请求协助。";
-"Agents call the ask_human MCP tool (register `agenthelper mcp` in their MCP settings) or run the CLI:" = "Agent 会调用 ask_human MCP 工具（在其 MCP 设置中注册 `agenthelper mcp`），或运行 CLI：";
+"MCP config points to another Super Agent location. Reinstall to update the command path." = "MCP 配置指向了另一个 Super Agent 位置，请重新安装以更新命令路径。";
+"Agents ask for help through the ask_human MCP tool or `superagent human ask`." = "Agent 通过 ask_human MCP 工具或 `superagent human ask` 请求协助。";
+"Agents call the ask_human MCP tool (register `superagent mcp` in their MCP settings) or run the CLI:" = "Agent 会调用 ask_human MCP 工具（在其 MCP 设置中注册 `superagent mcp`），或运行 CLI：";
 "Ask the human to click, verify, or test something on screen." = "让人类点击、验证或测试屏幕上的内容。";
 "Cancelled" = "已取消";
 "Clear" = "清空";
@@ -154,8 +154,8 @@
 "Read on-screen text with macOS Vision: plain text by default, optional line boxes, capped for agents." = "用 macOS Vision 读取屏幕文字：默认纯文本，可选行坐标框，并按上限截断给 Agent。";
 "Ready" = "就绪";
 "Screen Recording needed" = "需要屏幕录制权限";
-"Agents can read screen, window or region text via MCP ocr_* tools or `agenthelper ocr`." = "Agent 可通过 MCP ocr_* 工具或 `agenthelper ocr` 读取屏幕、窗口或区域文字。";
-"Agents can list windows and capture screenshots via MCP capture_* tools or `agenthelper capture`." = "Agent 可通过 MCP capture_* 工具或 `agenthelper capture` 列出窗口并截图。";
+"Agents can read screen, window or region text via MCP ocr_* tools or `superagent ocr`." = "Agent 可通过 MCP ocr_* 工具或 `superagent ocr` 读取屏幕、窗口或区域文字。";
+"Agents can list windows and capture screenshots via MCP capture_* tools or `superagent capture`." = "Agent 可通过 MCP capture_* 工具或 `superagent capture` 列出窗口并截图。";
 "Screen Recording" = "屏幕录制";
 "Granted" = "已授权";
 "Not granted" = "未授权";
@@ -167,7 +167,7 @@
 "Refresh" = "刷新";
 "Required to capture displays, windows and screen regions." = "截取屏幕、窗口和区域时需要。";
 "Required to read on-screen text via macOS Vision." = "使用 macOS Vision 读取屏幕文字时需要。";
-"If macOS does not list Agent Helper in System Settings, click Grant… once to register it, then enable the switch." = "如果系统设置里没有列出 Agent Helper，先点一次「授权…」注册，再打开对应开关。";
+"If macOS does not list Super Agent in System Settings, click Grant… once to register it, then enable the switch." = "如果系统设置里没有列出 Super Agent，先点一次「授权…」注册，再打开对应开关。";
 "Recent calls" = "最近调用";
 "List windows" = "列出窗口";
 "Capture screen" = "截取屏幕";
@@ -175,9 +175,9 @@
 "Clear" = "清空";
 "No calls yet." = "暂无调用。";
 "How agents use it" = "Agent 如何使用";
-"MCP tools: permissions, list_windows, screen_info, capture_screen, capture_window, capture_region. Captures default to tier m (1280px long edge) JPEG q0.8 and return pixel_to_point. CLI: `agenthelper capture screen|window|region|list_windows|screen_info`." = "MCP 工具：permissions、list_windows、screen_info、capture_screen、capture_window、capture_region。截图默认 m 档（长边 1280px）JPEG q0.8，并返回 pixel_to_point。CLI：`agenthelper capture screen|window|region|list_windows|screen_info`。";
-"MCP tools: ocr_screen, ocr_window, ocr_region. Plain text by default (capped at max_chars, default 6000); boxes=true adds screen-point line boxes. CLI: `agenthelper ocr screen|window|region`." = "MCP 工具：ocr_screen、ocr_window、ocr_region。默认纯文本（按 max_chars 截断，默认 6000 字符）；boxes=true 额外返回屏幕点坐标框。CLI：`agenthelper ocr screen|window|region`。";
-"Image resizing is separate: `image_resize` MCP tool or `agenthelper image resize <input>` (no app required)." = "图片缩放已拆为独立工具：MCP `image_resize` 或 `agenthelper image resize <input>`（无需运行 App）。";
+"MCP tools: permissions, list_windows, screen_info, capture_screen, capture_window, capture_region. Captures default to tier m (1280px long edge) JPEG q0.8 and return pixel_to_point. CLI: `superagent capture screen|window|region|list_windows|screen_info`." = "MCP 工具：permissions、list_windows、screen_info、capture_screen、capture_window、capture_region。截图默认 m 档（长边 1280px）JPEG q0.8，并返回 pixel_to_point。CLI：`superagent capture screen|window|region|list_windows|screen_info`。";
+"MCP tools: ocr_screen, ocr_window, ocr_region. Plain text by default (capped at max_chars, default 6000); boxes=true adds screen-point line boxes. CLI: `superagent ocr screen|window|region`." = "MCP 工具：ocr_screen、ocr_window、ocr_region。默认纯文本（按 max_chars 截断，默认 6000 字符）；boxes=true 额外返回屏幕点坐标框。CLI：`superagent ocr screen|window|region`。";
+"Image resizing is separate: `image_resize` MCP tool or `superagent image resize <input>` (no app required)." = "图片缩放已拆为独立工具：MCP `image_resize` 或 `superagent image resize <input>`（无需运行 App）。";
 "Captures folder: " = "截图目录：";
 "%d items" = "%d 项";
 "%d chars" = "%d 个字符";

@@ -79,8 +79,8 @@ struct PopoverRootView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(L10n.t("Quit Agent Helper"))
-            .accessibilityLabel(L10n.t("Quit Agent Helper"))
+            .help(L10n.t("Quit Super Agent"))
+            .accessibilityLabel(L10n.t("Quit Super Agent"))
         }
         .padding(.horizontal, 14)
     }
@@ -189,7 +189,7 @@ struct MainWindowRootView: View {
             Divider()
                 .padding(.horizontal, 10)
             sidebarButton(title: L10n.t("Settings…"), symbol: "gearshape", action: onOpenSettings)
-            sidebarButton(title: L10n.t("Quit Agent Helper"), symbol: "power", action: onQuit)
+            sidebarButton(title: L10n.t("Quit Super Agent"), symbol: "power", action: onQuit)
         }
         .padding(.bottom, 8)
     }
@@ -360,7 +360,7 @@ struct GeneralSettingsView: View {
                     set: { environment.shellController.setLaunchAtLogin($0) }
                 ))
                 if environment.shellController.launchAtLoginRequiresApproval {
-                    Text(L10n.t("Approve Agent Helper in System Settings → General → Login Items."))
+                    Text(L10n.t("Approve Super Agent in System Settings → General → Login Items."))
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
@@ -371,14 +371,14 @@ struct GeneralSettingsView: View {
                     get: { environment.settings.silentLaunchAtLogin },
                     set: { environment.settings.silentLaunchAtLogin = $0 }
                 ))
-                Text(L10n.t("Keep Agent Helper in the menu bar at login without opening the main window."))
+                Text(L10n.t("Keep Super Agent in the menu bar at login without opening the main window."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Toggle(L10n.t("Start silently when tools run"), isOn: Binding(
                     get: { environment.settings.silentLaunchForToolRequests },
                     set: { environment.settings.silentLaunchForToolRequests = $0 }
                 ))
-                Text(L10n.t("Keep Agent Helper in the menu bar when CLI, MCP or hook requests launch it, without opening the main window."))
+                Text(L10n.t("Keep Super Agent in the menu bar when CLI, MCP or hook requests launch it, without opening the main window."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Toggle(L10n.t("Hide menu bar icon"), isOn: Binding(
@@ -388,7 +388,7 @@ struct GeneralSettingsView: View {
             } header: {
                 Text(L10n.t("General"))
             } footer: {
-                Text(L10n.t("Agent Helper keeps running after the icon is hidden. To bring it back, open Settings via agenthelper://settings or run `agenthelper settings`."))
+                Text(L10n.t("Super Agent keeps running after the icon is hidden. To bring it back, open Settings via superagent://settings or run `superagent settings`."))
             }
         }
         .formStyle(.grouped)
@@ -434,8 +434,8 @@ struct AboutView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(L10n.t("How it works"))
                     .font(.headline)
-                bullet(L10n.t("Agent Helper lives in your menu bar and hosts small tools for working with AI coding agents. Keep Awake is the first tool; more can be added without changing the shell."))
-                bullet(L10n.t("Agent Helper uses the macOS power assertion API — the same mechanism as caffeinate. It never changes system settings and never needs root."))
+                bullet(L10n.t("Super Agent lives in your menu bar and hosts small tools for working with AI coding agents. Keep Awake is the first tool; more can be added without changing the shell."))
+                bullet(L10n.t("Super Agent uses the macOS power assertion API — the same mechanism as caffeinate. It never changes system settings and never needs root."))
                 bullet(L10n.t("Agents report lifecycle events through hooks (Codex, pi, OpenCode). If an agent crashes or is killed, its lease is released by a process liveness check."))
                 bullet(L10n.t("Limitations: lid-close sleep, manual Sleep, and low-battery/thermal forced sleep cannot be prevented."))
                 Text(L10n.format("Hook socket: %@", environment.integration.socketPath))

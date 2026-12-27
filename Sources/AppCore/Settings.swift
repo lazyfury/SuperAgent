@@ -92,7 +92,7 @@ public final class SettingsStore {
     }
 
     /// Hides the status bar item while the app keeps running in the background.
-    /// Recovery: Settings via `agenthelper://settings` or `agenthelper settings`.
+    /// Recovery: Settings via `superagent://settings` or `superagent settings`.
     public var hideMenuBarIcon: Bool {
         didSet { defaults.set(hideMenuBarIcon, forKey: Keys.hideMenuBarIcon) }
     }
@@ -188,11 +188,12 @@ public final class SettingsStore {
         self.keepAwakeOnSessionStart = defaults.object(forKey: Keys.keepAwakeOnSessionStart) as? Bool ?? false
     }
 
-    /// Copies KeepAwake ≤ 1.x preferences (old bundle id) into the new domain on
-    /// first launch. No-op when the new domain already has settings.
+    /// Copies preferences from earlier names (Agent Helper v2.x and KeepAwake
+    /// ≤ 1.x) into the new domain on first launch. No-op when the new domain
+    /// already has settings. Entries earlier in the list have higher priority.
     public static func migrateLegacyDefaultsIfNeeded(
         to defaults: UserDefaults,
-        from legacySuiteName: String = AppInfo.legacyBundleIdentifier
+        from legacySuiteNames: [String] = AppInfo.legacyBundleIdentifiers
     ) {
         let allKeys = [
             Keys.defaultMode, Keys.defaultDuration, Keys.batteryGuardEnabled,
@@ -206,13 +207,23 @@ public final class SettingsStore {
         // defaultMode, which is rarely written) would re-run the migration and
         // overwrite newer values.
         let alreadyHasSettings = allKeys.contains { defaults.object(forKey: $0) != nil }
-        guard !alreadyHasSettings,
-              let legacy = UserDefaults(suiteName: legacySuiteName) else { return }
-        for key in allKeys {
-            if let value = legacy.object(forKey: key) {
-                defaults.set(value, forKey: key)
+        guard !alreadyHasSettings else { return }
+        // Earlier entries have higher priority: Agent Helper v2.x before KeepAwake ≤ 1.x.
+        for suiteName in legacySuiteNames {
+            guard let legacy = UserDefaults(suiteName: suiteName) else { continue }
+            for key in allKeys where defaults.object(forKey: key) == nil {
+                if let value = legacy.object(forKey: key) {
+                    defaults.set(value, forKey: key)
+                }
             }
         }
+    }
+
+    public static func migrateLegacyDefaultsIfNeeded(
+        to defaults: UserDefaults,
+        from legacySuiteName: String
+    ) {
+        migrateLegacyDefaultsIfNeeded(to: defaults, from: [legacySuiteName])
     }
 
     public var snapshot: Settings {

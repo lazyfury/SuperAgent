@@ -3,7 +3,7 @@ import AppCore
 import SwiftUI
 import ToolKit
 
-/// Keep Awake as a tool hosted by Agent Helper: keeps the Mac awake manually or
+/// Keep Awake as a tool hosted by Super Agent: keeps the Mac awake manually or
 /// while AI agents hold leases. Also the `AgentHookHandling` endpoint for the
 /// `keep-awake` tool id.
 @MainActor

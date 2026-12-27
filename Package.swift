@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "AgentHelper",
+    name: "SuperAgent",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "AgentHelperApp", targets: ["AgentHelperApp"]),
-        .executable(name: "agenthelper", targets: ["agenthelper"]),
+        .executable(name: "SuperAgentApp", targets: ["SuperAgentApp"]),
+        .executable(name: "superagent", targets: ["superagent"]),
         .executable(name: "dockui", targets: ["DockUIPrototype"]),
     ],
     targets: [
@@ -21,11 +21,11 @@ let package = Package(
         .target(name: "HumanFeature", dependencies: ["AppCore", "ToolKit", "AgentHookKit"]),
         .target(name: "AgentsFeature", dependencies: ["AppCore", "ToolKit", "AgentHookKit", "IntegrationKit"]),
         .executableTarget(
-            name: "agenthelper",
+            name: "superagent",
             dependencies: ["AppCore", "AgentHookKit"],
-            path: "Sources/AgentHelperCLI"
+            path: "Sources/SuperAgentCLI"
         ),
-        .executableTarget(name: "AgentHelperApp", dependencies: [
+        .executableTarget(name: "SuperAgentApp", dependencies: [
             "AppCore", "ToolKit", "PowerKit", "AgentHookKit", "IntegrationKit", "ScreenKit",
             "KeepAwakeFeature", "HumanFeature", "AgentsFeature", "ScreenFeature",
         ]),

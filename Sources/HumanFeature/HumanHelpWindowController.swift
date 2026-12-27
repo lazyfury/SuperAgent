@@ -69,7 +69,7 @@ public final class HumanHelpWindowController: NSObject, HumanHelpPresenting {
         panel.ignoresMouseEvents = true
         panel.isMovableByWindowBackground = false
         panel.becomesKeyOnlyIfNeeded = true
-        panel.title = "Agent Helper Target"
+        panel.title = "Super Agent Target"
         panel.contentView = NSHostingView(rootView: HumanHelpHighlightView())
         panel.setFrame(frame, display: false)
         panel.orderFrontRegardless()
@@ -116,7 +116,7 @@ public final class HumanHelpWindowController: NSObject, HumanHelpPresenting {
         panel.hasShadow = true
         panel.isMovableByWindowBackground = true
         panel.becomesKeyOnlyIfNeeded = true
-        panel.title = "Agent Helper — Human Help"
+        panel.title = "Super Agent — Human Help"
         panel.contentView = hosting
         panel.setFrame(NSRect(origin: origin, size: cardSize), display: true)
         panel.orderFrontRegardless()
@@ -124,7 +124,7 @@ public final class HumanHelpWindowController: NSObject, HumanHelpPresenting {
     }
 
     /// Global overlay level: visible above other apps (and full-screen apps via
-    /// `.fullScreenAuxiliary`), without activating Agent Helper.
+    /// `.fullScreenAuxiliary`), without activating Super Agent.
     private func configurePanel(_ panel: NSPanel) {
         panel.isOpaque = false
         panel.backgroundColor = .clear
