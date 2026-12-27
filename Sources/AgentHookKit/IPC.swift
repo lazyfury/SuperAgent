@@ -18,8 +18,8 @@ public struct IPCRequest: Codable, Sendable, Equatable {
     public var action: String?
     public var requestID: String?
     public var humanRequest: HumanHelpRequest?
-    // Mac-control IPC (`op == "control"`).
-    public var macControl: MacControlRequest?
+    // Screen Capture / OCR IPC (`op == "capture"` or `"ocr"`).
+    public var screen: ScreenRequest?
 
     public init(
         v: Int = 1,
@@ -34,7 +34,7 @@ public struct IPCRequest: Codable, Sendable, Equatable {
         action: String? = nil,
         requestID: String? = nil,
         humanRequest: HumanHelpRequest? = nil,
-        macControl: MacControlRequest? = nil
+        screen: ScreenRequest? = nil
     ) {
         self.v = v
         self.op = op
@@ -48,7 +48,7 @@ public struct IPCRequest: Codable, Sendable, Equatable {
         self.action = action
         self.requestID = requestID
         self.humanRequest = humanRequest
-        self.macControl = macControl
+        self.screen = screen
     }
 
     public static func ping() -> IPCRequest {
@@ -62,7 +62,7 @@ public struct IPCResponse: Codable, Sendable, Equatable {
     public var version: String?
     public var error: String?
     public var humanHelp: HumanHelpStatus?
-    public var macControl: MacControlResult?
+    public var screen: ScreenResult?
 
     public init(
         ok: Bool,
@@ -70,21 +70,21 @@ public struct IPCResponse: Codable, Sendable, Equatable {
         version: String? = nil,
         error: String? = nil,
         humanHelp: HumanHelpStatus? = nil,
-        macControl: MacControlResult? = nil
+        screen: ScreenResult? = nil
     ) {
         self.ok = ok
         self.need = need
         self.version = version
         self.error = error
         self.humanHelp = humanHelp
-        self.macControl = macControl
+        self.screen = screen
     }
 }
 
 public enum IPCCodec {
-    /// Human-help requests carry instruction text and steps, so allow larger lines
+    /// Screen results (OCR boxes, data URLs) and human-help requests can be larger
     /// than the original 4 KB hook payload limit.
-    public static let maxLineBytes = 128 * 1024
+    public static let maxLineBytes = 512 * 1024
 
     public static func encodeLine<T: Encodable>(_ value: T) throws -> Data {
         let encoder = JSONEncoder()

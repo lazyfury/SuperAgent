@@ -367,6 +367,20 @@ struct GeneralSettingsView: View {
                 if let error = environment.shellController.launchAtLoginError {
                     Text(error).font(.caption).foregroundStyle(.red)
                 }
+                Toggle(L10n.t("Start silently at login"), isOn: Binding(
+                    get: { environment.settings.silentLaunchAtLogin },
+                    set: { environment.settings.silentLaunchAtLogin = $0 }
+                ))
+                Text(L10n.t("Keep Agent Helper in the menu bar at login without opening the main window."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle(L10n.t("Start silently when tools run"), isOn: Binding(
+                    get: { environment.settings.silentLaunchForToolRequests },
+                    set: { environment.settings.silentLaunchForToolRequests = $0 }
+                ))
+                Text(L10n.t("Keep Agent Helper in the menu bar when CLI, MCP or hook requests launch it, without opening the main window."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Toggle(L10n.t("Hide menu bar icon"), isOn: Binding(
                     get: { environment.settings.hideMenuBarIcon },
                     set: { environment.settings.hideMenuBarIcon = $0 }

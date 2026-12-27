@@ -1,4 +1,5 @@
 import AppCore
+import CoreGraphics
 import Foundation
 import Testing
 @testable import AgentHookKit
@@ -7,6 +8,12 @@ private final class AskBox {
     var requests: [HumanHelpRequest] = []
     var result: HumanHelpClient.Result
     init(result: HumanHelpClient.Result) { self.result = result }
+}
+
+private final class ScreenBox {
+    var captureRequests: [ScreenRequest] = []
+    var ocrRequests: [ScreenRequest] = []
+    var result = ScreenResult.success(.object(["count": .number(2)]))
 }
 
 private func parse(_ data: Data?) -> [String: Any] {
@@ -22,22 +29,40 @@ private func send(_ handler: AgentHelperMCPHandler, _ object: [String: Any]) -> 
     return parse(handler.handle(line: data))
 }
 
+private func initialize(_ handler: AgentHelperMCPHandler) {
+    _ = send(handler, [
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": ["protocolVersion": "2024-11-05", "clientInfo": ["name": "pi", "version": "1.0"]],
+    ])
+}
+
+private func resultText(_ response: [String: Any]) -> String? {
+    let result = response["result"] as? [String: Any]
+    return (result?["content"] as? [[String: Any]])?.first?["text"] as? String
+}
+
+private func isError(_ response: [String: Any]) -> Bool? {
+    (response["result"] as? [String: Any])?["isError"] as? Bool
+}
+
 struct AgentHelperMCPHandlerTests {
     @Test func initializeAndToolsList() {
         let handler = AgentHelperMCPHandler { _ in
             HumanHelpClient.Result(status: HumanHelpStatus(id: "x", state: .completed))
         }
+        initialize(handler)
         let initResponse = send(handler, [
-            "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": [
-                "protocolVersion": "2025-06-18",
-                "clientInfo": ["name": "pi", "version": "1.0"],
-            ],
+            "jsonrpc": "2.0", "id": 99, "method": "initialize",
+            "params": ["protocolVersion": "2025-06-18"],
         ])
         let initResult = initResponse["result"] as? [String: Any]
-        #expect(initResponse["jsonrpc"] as? String == "2.0")
         #expect(initResult?["protocolVersion"] as? String == "2025-06-18")
         #expect((initResult?["serverInfo"] as? [String: Any])?["name"] as? String == CLIPaths.mcpServerName)
+        let instructions = initResult?["instructions"] as? String ?? ""
+        #expect(instructions.contains("ocr_window"))
+        #expect(instructions.contains("image_resize"))
+        #expect(!instructions.contains("browser_"))
+        #expect(!instructions.contains("Mac Control"))
 
         let initializedData = try! JSONSerialization.data(withJSONObject: [
             "jsonrpc": "2.0", "method": "notifications/initialized",
@@ -47,21 +72,23 @@ struct AgentHelperMCPHandlerTests {
         let list = send(handler, ["jsonrpc": "2.0", "id": "a", "method": "tools/list"])
         let tools = (list["result"] as? [String: Any])?["tools"] as? [[String: Any]]
         let names = tools?.compactMap { $0["name"] as? String } ?? []
-        let expectedControlTools = [
-            "list_apps", "list_processes", "list_windows", "screen_info", "permissions",
+        let expected = [
+            "ask_human",
+            "permissions", "list_windows", "screen_info",
+            "capture_screen", "capture_window", "capture_region",
             "ocr_screen", "ocr_window", "ocr_region",
-            "capture_screen", "capture_window", "capture_region", "ui_elements",
-            "focus_window", "move_resize_window", "minimize_window", "ax_press",
-            "click", "type_text", "press_key",
+            "image_resize",
         ]
-        #expect(tools?.count == expectedControlTools.count + 1)
+        #expect(tools?.count == expected.count)
+        #expect(Set(names) == Set(expected))
         #expect(tools?.first?["name"] as? String == "ask_human")
-        for name in expectedControlTools {
-            #expect(names.contains(name))
+        for removed in ["click", "type_text", "press_key", "ui_elements", "list_apps",
+                        "browser_open", "browser_read", "browser_eval"] {
+            #expect(!names.contains(removed), "removed tool must be gone: \(removed)")
         }
+
         let askSchema = tools?.first?["inputSchema"] as? [String: Any]
         #expect((askSchema?["required"] as? [String]) == ["message"])
-
         let regionTool = tools?.first(where: { ($0["name"] as? String) == "capture_region" })
         let regionSchema = regionTool?["inputSchema"] as? [String: Any]
         #expect((regionSchema?["required"] as? [String]) == ["x", "y", "width", "height"])
@@ -76,6 +103,9 @@ struct AgentHelperMCPHandlerTests {
         #expect(ocrProps?["level"] != nil)
         #expect(ocrProps?["boxes"] != nil)
         #expect(ocrProps?["max_chars"] != nil)
+        let imageTool = tools?.first(where: { ($0["name"] as? String) == "image_resize" })
+        let imageSchema = imageTool?["inputSchema"] as? [String: Any]
+        #expect((imageSchema?["required"] as? [String]) == ["input"])
 
         let ping = send(handler, ["jsonrpc": "2.0", "id": 2, "method": "ping"])
         #expect(ping["result"] != nil)
@@ -89,116 +119,76 @@ struct AgentHelperMCPHandlerTests {
             box.requests.append(request)
             return box.result
         }
-        _ = send(handler, [
-            "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": ["protocolVersion": "2024-11-05", "clientInfo": ["name": "Claude Code"]],
-        ])
+        initialize(handler)
         let response = send(handler, [
             "jsonrpc": "2.0", "id": 7, "method": "tools/call",
             "params": [
                 "name": "ask_human",
                 "arguments": [
                     "message": "  Click the blue button  ",
-                    "title": "Click test",
-                    "steps": ["Look at the toolbar", "Click the blue button"],
-                    "x": 640,
-                    "y": 360,
-                    "width": 120,
-                    "height": 44,
-                    "timeout_seconds": 120,
+                    "title": "Help",
+                    "steps": ["Open the page", "Click Save"],
+                    "x": 120, "y": 80, "width": 200, "height": 60,
+                    "timeout_seconds": 30,
                 ],
             ],
         ])
         #expect(box.requests.count == 1)
         let request = box.requests[0]
         #expect(request.message == "Click the blue button")
-        #expect(request.title == "Click test")
-        #expect(request.steps == ["Look at the toolbar", "Click the blue button"])
-        #expect(request.anchor == HumanHelpAnchor(x: 640, y: 360, width: 120, height: 44))
-        #expect(request.timeout == 120)
-        #expect(request.agent == "Claude Code")
-
-        let id = response["id"] as? Int
-        #expect(id == 7)
-        let result = response["result"] as? [String: Any]
-        #expect(result?["isError"] as? Bool == false)
-        let content = result?["content"] as? [[String: Any]]
-        let text = content?.first?["text"] as? String
-        #expect(text?.contains("\"status\":\"completed\"") == true)
-        #expect(text?.contains("\"human_note\":\"clicked it\"") == true)
-        #expect(text?.contains("\"request_id\":\"req-1\"") == true)
-        let structured = result?["structuredContent"] as? [String: Any]
-        #expect(structured?["status"] as? String == "completed")
-        #expect(structured?["human_note"] as? String == "clicked it")
-    }
-
-    @Test func toolsCallErrorsAndCancellation() {
-        let box = AskBox(result: HumanHelpClient.Result(error: "Agent Helper app is not reachable"))
-        let handler = AgentHelperMCPHandler { request in
-            box.requests.append(request)
-            return box.result
-        }
-        _ = send(handler, [
-            "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": ["protocolVersion": "2024-11-05"],
-        ])
+        #expect(request.title == "Help")
+        #expect(request.steps == ["Open the page", "Click Save"])
+        #expect(request.anchor?.x == 120)
+        #expect(request.anchor?.width == 200)
+        #expect(request.timeout == 30)
+        #expect(request.agent == "pi")
+        #expect(isError(response) == false)
+        let text = resultText(response) ?? ""
+        #expect(text.contains("\"status\":\"completed\""))
+        #expect(text.contains("\"request_id\":\"req-1\""))
+        #expect(text.contains("\"human_note\":\"clicked it\""))
 
         let missing = send(handler, [
-            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-            "params": ["name": "ask_human", "arguments": ["message": "  "]],
+            "jsonrpc": "2.0", "id": 8, "method": "tools/call",
+            "params": ["name": "ask_human", "arguments": [:]],
         ])
-        let missingResult = missing["result"] as? [String: Any]
-        #expect(missingResult?["isError"] as? Bool == true)
-        #expect(box.requests.isEmpty)
+        #expect(isError(missing) == true)
+        #expect(resultText(missing)?.contains("'message' is required") == true)
+    }
 
-        let unknown = send(handler, [
-            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
-            "params": ["name": "other", "arguments": [:]],
+    @Test func toolsCallAskHumanReportsFailure() {
+        let handler = AgentHelperMCPHandler { _ in
+            HumanHelpClient.Result(error: "Agent Helper not reachable")
+        }
+        initialize(handler)
+        let response = send(handler, [
+            "jsonrpc": "2.0", "id": 9, "method": "tools/call",
+            "params": ["name": "ask_human", "arguments": ["message": "Verify the dialog"]],
         ])
-        let error = unknown["error"] as? [String: Any]
-        #expect(error?["code"] as? Int == -32602)
-
-        let unreachable = send(handler, [
-            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
-            "params": ["name": "ask_human", "arguments": ["message": "Do it"]],
-        ])
-        let unreachableResult = unreachable["result"] as? [String: Any]
-        #expect(unreachableResult?["isError"] as? Bool == true)
-        #expect(box.requests.count == 1)
-        #expect(box.requests[0].agent == "mcp")
-
-        let parseError = handler.handle(line: Data("not json".utf8))
-        let parsedError = parse(parseError)
-        #expect((parsedError["error"] as? [String: Any])?["code"] as? Int == -32700)
-
-        let unknownMethod = send(handler, ["jsonrpc": "2.0", "id": 9, "method": "resources/list"])
-        #expect((unknownMethod["error"] as? [String: Any])?["code"] as? Int == -32601)
+        #expect(isError(response) == true)
+        #expect(resultText(response)?.contains("not reachable") == true)
     }
 }
 
-struct MacControlMCPTests {
-    private final class ControlBox {
-        var requests: [MacControlRequest] = []
-        var result: MacControlResult = .success(.object(["count": .number(2)]))
-    }
-
-    private func makeHandler(_ box: ControlBox) -> AgentHelperMCPHandler {
+struct ScreenMCPTests {
+    private func makeHandler(_ box: ScreenBox) -> AgentHelperMCPHandler {
         AgentHelperMCPHandler(
             ask: { _ in HumanHelpClient.Result(error: "unused") },
-            control: { request in
-                box.requests.append(request)
+            capture: { request in
+                box.captureRequests.append(request)
+                return box.result
+            },
+            ocr: { request in
+                box.ocrRequests.append(request)
                 return box.result
             }
         )
     }
 
-    @Test func mapsToolArgumentsToControlRequests() {
-        let box = ControlBox()
+    @Test func mapsCaptureArgumentsAndRoutesToCaptureHandler() {
+        let box = ScreenBox()
         let handler = makeHandler(box)
-        _ = send(handler, [
-            "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": ["protocolVersion": "2024-11-05"],
-        ])
+        initialize(handler)
 
         let windows = send(handler, [
             "jsonrpc": "2.0", "id": 2, "method": "tools/call",
@@ -207,18 +197,16 @@ struct MacControlMCPTests {
                 "arguments": ["app": "Safari", "pid": 42, "title": "Docs", "all": true, "limit": 5],
             ],
         ])
-        let request = box.requests.last
-        #expect(request?.action == "list_windows")
-        #expect(request?.app == "Safari")
-        #expect(request?.pid == 42)
-        #expect(request?.title == "Docs")
-        #expect(request?.all == true)
-        #expect(request?.limit == 5)
-        let windowResult = windows["result"] as? [String: Any]
-        #expect(windowResult?["isError"] as? Bool == false)
-        let windowText = (windowResult?["content"] as? [[String: Any]])?.first?["text"] as? String
-        #expect(windowText?.contains("\"count\":2") == true)
-        let structured = windowResult?["structuredContent"] as? [String: Any]
+        let listRequest = box.captureRequests.last
+        #expect(listRequest?.action == "list_windows")
+        #expect(listRequest?.app == "Safari")
+        #expect(listRequest?.pid == 42)
+        #expect(listRequest?.title == "Docs")
+        #expect(listRequest?.all == true)
+        #expect(listRequest?.limit == 5)
+        #expect(isError(windows) == false)
+        #expect(resultText(windows)?.contains("\"count\":2") == true)
+        let structured = (windows["result"] as? [String: Any])?["structuredContent"] as? [String: Any]
         #expect(structured?["count"] as? Int == 2)
 
         let region = send(handler, [
@@ -228,227 +216,225 @@ struct MacControlMCPTests {
                 "arguments": ["x": 100.5, "y": 50, "width": 400, "height": 300],
             ],
         ])
-        #expect(box.requests.last?.action == "capture_region")
-        #expect(box.requests.last?.x == 100.5)
-        #expect(box.requests.last?.y == 50)
-        #expect(box.requests.last?.width == 400)
-        #expect(box.requests.last?.height == 300)
-        #expect((region["result"] as? [String: Any])?["isError"] as? Bool == false)
+        #expect(box.captureRequests.last?.action == "capture_region")
+        #expect(box.captureRequests.last?.x == 100.5)
+        #expect(box.captureRequests.last?.y == 50)
+        #expect(box.captureRequests.last?.width == 400)
+        #expect(box.captureRequests.last?.height == 300)
+        #expect(isError(region) == false)
+        #expect(box.ocrRequests.isEmpty)
 
         _ = send(handler, [
             "jsonrpc": "2.0", "id": 4, "method": "tools/call",
-            "params": [
-                "name": "ax_press",
-                "arguments": ["window_id": 7, "path": [0, 2], "role": "button", "title": "Save"],
-            ],
-        ])
-        #expect(box.requests.last?.action == "ax_press")
-        #expect(box.requests.last?.windowID == 7)
-        #expect(box.requests.last?.path == [0, 2])
-        #expect(box.requests.last?.role == "button")
-        #expect(box.requests.last?.title == "Save")
-
-        _ = send(handler, [
-            "jsonrpc": "2.0", "id": 5, "method": "tools/call",
-            "params": [
-                "name": "press_key",
-                "arguments": ["key": "cmd+shift+a", "modifiers": ["alt"]],
-            ],
-        ])
-        #expect(box.requests.last?.action == "press_key")
-        #expect(box.requests.last?.key == "cmd+shift+a")
-        #expect(box.requests.last?.modifiers == ["alt"])
-
-        _ = send(handler, [
-            "jsonrpc": "2.0", "id": 6, "method": "tools/call",
-            "params": ["name": "click", "arguments": ["x": 12, "y": 34, "button": "right", "count": 2]],
-        ])
-        #expect(box.requests.last?.action == "click")
-        #expect(box.requests.last?.button == "right")
-        #expect(box.requests.last?.count == 2)
-    }
-
-    @Test func mapsCaptureOptionsAndOCRTools() {
-        let box = ControlBox()
-        let handler = makeHandler(box)
-        _ = send(handler, [
-            "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": ["protocolVersion": "2024-11-05"],
-        ])
-
-        _ = send(handler, [
-            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
             "params": [
                 "name": "capture_screen",
                 "arguments": ["display": 1, "tier": "s", "format": "png", "quality": 0.6, "max_edge": 900],
             ],
         ])
-        #expect(box.requests.last?.action == "capture_screen")
-        #expect(box.requests.last?.display == 1)
-        #expect(box.requests.last?.tier == "s")
-        #expect(box.requests.last?.format == "png")
-        #expect(box.requests.last?.quality == 0.6)
-        #expect(box.requests.last?.maxEdge == 900)
+        let capture = box.captureRequests.last
+        #expect(capture?.action == "capture_screen")
+        #expect(capture?.display == 1)
+        #expect(capture?.tier == "s")
+        #expect(capture?.format == "png")
+        #expect(capture?.quality == 0.6)
+        #expect(capture?.maxEdge == 900)
+        #expect(box.ocrRequests.isEmpty)
+    }
 
-        _ = send(handler, [
+    @Test func mapsOCRToolsAndRoutesToOCRHandler() {
+        let box = ScreenBox()
+        box.result = .success(.object(["text": .string("hello"), "returned_lines": .number(1)]))
+        let handler = makeHandler(box)
+        initialize(handler)
+
+        let region = send(handler, [
             "jsonrpc": "2.0", "id": 3, "method": "tools/call",
             "params": [
                 "name": "ocr_region",
-                "arguments": ["x": 1, "y": 2, "width": 30, "height": 40, "level": "fast", "boxes": true, "max_chars": 1200],
+                "arguments": ["x": 1, "y": 2, "width": 30, "height": 40,
+                              "level": "fast", "boxes": true, "max_chars": 1200],
             ],
         ])
-        #expect(box.requests.last?.action == "ocr_region")
-        #expect(box.requests.last?.x == 1)
-        #expect(box.requests.last?.width == 30)
-        #expect(box.requests.last?.level == "fast")
-        #expect(box.requests.last?.boxes == true)
-        #expect(box.requests.last?.maxChars == 1200)
+        let request = box.ocrRequests.last
+        #expect(request?.action == "ocr_region")
+        #expect(request?.x == 1)
+        #expect(request?.width == 30)
+        #expect(request?.level == "fast")
+        #expect(request?.boxes == true)
+        #expect(request?.maxChars == 1200)
+        #expect(isError(region) == false)
+        #expect(resultText(region)?.contains("hello") == true)
+        #expect(box.captureRequests.isEmpty)
 
         _ = send(handler, [
             "jsonrpc": "2.0", "id": 4, "method": "tools/call",
             "params": ["name": "ocr_window", "arguments": ["window_id": 11]],
         ])
-        #expect(box.requests.last?.action == "ocr_window")
-        #expect(box.requests.last?.windowID == 11)
+        #expect(box.ocrRequests.last?.action == "ocr_window")
+        #expect(box.ocrRequests.last?.windowID == 11)
 
-        let before = box.requests.count
-        let missingWindow = send(handler, [
+        _ = send(handler, [
             "jsonrpc": "2.0", "id": 5, "method": "tools/call",
-            "params": ["name": "ocr_window", "arguments": [:]],
+            "params": ["name": "ocr_screen", "arguments": ["display": 2]],
         ])
-        #expect(((missingWindow["result"] as? [String: Any])?["isError"] as? Bool) == true)
-        let missingCoords = send(handler, [
-            "jsonrpc": "2.0", "id": 6, "method": "tools/call",
-            "params": ["name": "ocr_region", "arguments": ["x": 1, "y": 2]],
-        ])
-        #expect(((missingCoords["result"] as? [String: Any])?["isError"] as? Bool) == true)
-        #expect(box.requests.count == before)
+        #expect(box.ocrRequests.last?.action == "ocr_screen")
+        #expect(box.ocrRequests.last?.display == 2)
+        #expect(box.captureRequests.isEmpty)
     }
 
     @Test func invalidRequiredArgumentsAndUnknownTools() {
-        let box = ControlBox()
+        let box = ScreenBox()
         let handler = makeHandler(box)
-        _ = send(handler, [
-            "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": ["protocolVersion": "2024-11-05"],
-        ])
+        initialize(handler)
 
         let missingWindow = send(handler, [
             "jsonrpc": "2.0", "id": 2, "method": "tools/call",
             "params": ["name": "capture_window", "arguments": [:]],
         ])
-        let missingResult = missingWindow["result"] as? [String: Any]
-        #expect(missingResult?["isError"] as? Bool == true)
-        let missingText = (missingResult?["content"] as? [[String: Any]])?.first?["text"] as? String
-        #expect(missingText?.contains("window_id") == true)
-        #expect(box.requests.isEmpty)
+        #expect(isError(missingWindow) == true)
+        #expect(resultText(missingWindow)?.contains("window_id") == true)
 
-        let badType = send(handler, [
+        let missingCoords = send(handler, [
             "jsonrpc": "2.0", "id": 3, "method": "tools/call",
-            "params": ["name": "click", "arguments": ["x": "left", "y": 10]],
+            "params": ["name": "ocr_region", "arguments": ["x": 1, "y": 2]],
         ])
-        #expect(((badType["result"] as? [String: Any])?["isError"] as? Bool) == true)
-        #expect(box.requests.isEmpty)
+        #expect(isError(missingCoords) == true)
+        #expect(resultText(missingCoords)?.contains("width") == true)
+
+        let badWindow = send(handler, [
+            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": ["name": "ocr_window", "arguments": ["window_id": "abc"]],
+        ])
+        #expect(isError(badWindow) == true)
+        #expect(resultText(badWindow)?.contains("window_id") == true)
+
+        #expect(box.captureRequests.isEmpty)
+        #expect(box.ocrRequests.isEmpty)
 
         let unknown = send(handler, [
-            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
-            "params": ["name": "does_not_exist", "arguments": [:]],
-        ])
-        #expect((unknown["error"] as? [String: Any])?["code"] as? Int == -32602)
-
-        let missingPath = send(handler, [
             "jsonrpc": "2.0", "id": 5, "method": "tools/call",
-            "params": ["name": "ax_press", "arguments": ["window_id": 1]],
-        ])
-        #expect(((missingPath["result"] as? [String: Any])?["isError"] as? Bool) == true)
-        #expect(box.requests.isEmpty)
-    }
-
-    @Test func controlFailureReturnsToolError() {
-        let box = ControlBox()
-        box.result = .failure("Input control is disabled.")
-        let handler = makeHandler(box)
-        _ = send(handler, [
-            "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": ["protocolVersion": "2024-11-05"],
-        ])
-        let response = send(handler, [
-            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
             "params": ["name": "click", "arguments": ["x": 1, "y": 2]],
         ])
-        let result = response["result"] as? [String: Any]
-        #expect(result?["isError"] as? Bool == true)
-        let text = (result?["content"] as? [[String: Any]])?.first?["text"] as? String
-        #expect(text?.contains("Input control is disabled") == true)
-        #expect(box.requests.count == 1)
+        #expect(((unknown["error"] as? [String: Any])?["code"] as? Int) == -32602)
+    }
+
+    @Test func handlerFailureReturnsToolError() {
+        let box = ScreenBox()
+        box.result = .failure("Screen Recording permission is required.")
+        let handler = makeHandler(box)
+        initialize(handler)
+        let response = send(handler, [
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": ["name": "capture_screen", "arguments": [:]],
+        ])
+        #expect(isError(response) == true)
+        #expect(resultText(response)?.contains("Screen Recording permission is required") == true)
     }
 }
 
-struct HumanHelpIPCEncodingTests {
-    @Test func macControlFieldsRoundTrip() throws {
-        let request = IPCRequest(
-            op: "control",
-            tool: "mac-control",
-            macControl: MacControlRequest(
-                action: "click",
-                x: 10.5,
-                y: 20,
-                button: "left",
-                count: 2
-            )
-        )
-        let line = try IPCCodec.encodeLine(request)
-        #expect(IPCCodec.decode(IPCRequest.self, from: line) == request)
-
-        let response = IPCResponse(
-            ok: true,
-            version: AppInfo.version,
-            macControl: .success(.object(["clicked": .bool(true), "x": .number(10.5)]))
-        )
-        let responseLine = try IPCCodec.encodeLine(response)
-        #expect(IPCCodec.decode(IPCResponse.self, from: responseLine) == response)
+struct ImageResizeMCPTests {
+    private func makePNG(in directory: URL) throws -> URL {
+        let context = CGContext(
+            data: nil,
+            width: 400,
+            height: 200,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        context.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 400, height: 200))
+        let image = context.makeImage()!
+        let data = try #require(ImageTranscoder.encode(image, format: .png, quality: 1))
+        let url = directory.appendingPathComponent("input.png")
+        try data.write(to: url)
+        return url
     }
 
-    @Test func macControlResultDecodesFailure() throws {
-        let json = Data("{\"ok\":false,\"error\":\"nope\"}".utf8)
-        let result = try JSONDecoder().decode(MacControlResult.self, from: json)
-        #expect(!result.ok)
-        #expect(result.error == "nope")
-        #expect(result.data == nil)
-    }
+    @Test func imageResizeToolRunsLocally() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mcp-image-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let input = try makePNG(in: directory)
+        let output = directory.appendingPathComponent("out.jpg")
 
-    @Test func humanFieldsRoundTrip() throws {
+        let handler = AgentHelperMCPHandler(
+            ask: { _ in HumanHelpClient.Result(error: "unused") },
+            capture: { _ in ScreenResult.failure("unused") },
+            ocr: { _ in ScreenResult.failure("unused") }
+        )
+        initialize(handler)
+        let response = send(handler, [
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": [
+                "name": "image_resize",
+                "arguments": ["input": input.path, "out": output.path, "max_edge": 200, "quality": 0.7],
+            ],
+        ])
+        #expect(isError(response) == false)
+        let structured = (response["result"] as? [String: Any])?["structuredContent"] as? [String: Any]
+        #expect(structured?["width"] as? Int == 200)
+        #expect(structured?["height"] as? Int == 100)
+        #expect(structured?["format"] as? String == "jpeg")
+        #expect(structured?["tier"] as? String == "custom")
+        #expect(FileManager.default.fileExists(atPath: output.path))
+
+        let missing = send(handler, [
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": ["name": "image_resize", "arguments": [:]],
+        ])
+        #expect(isError(missing) == true)
+        #expect(resultText(missing)?.contains("'input' is required") == true)
+
+        let badFile = send(handler, [
+            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": ["name": "image_resize", "arguments": ["input": directory.appendingPathComponent("nope.png").path]],
+        ])
+        #expect(isError(badFile) == true)
+        #expect(resultText(badFile)?.contains("image_resize failed") == true)
+    }
+}
+
+struct ScreenIPCEncodingTests {
+    @Test func screenFieldsRoundTrip() throws {
         let request = IPCRequest(
-            op: "human",
-            tool: "human",
-            action: "request",
-            humanRequest: HumanHelpRequest(
-                title: "Test",
-                message: "Click here",
-                steps: ["one"],
-                anchor: HumanHelpAnchor(x: 10, y: 20, width: 30, height: 40),
-                timeout: 30
+            op: "ocr",
+            tool: "ocr",
+            screen: ScreenRequest(
+                action: "ocr_region",
+                x: 1, y: 2, width: 3, height: 4,
+                level: "fast", boxes: true, maxChars: 500
             )
         )
-        let line = try IPCCodec.encodeLine(request)
-        let decoded = IPCCodec.decode(IPCRequest.self, from: line)
+        let encoded = try IPCCodec.encodeLine(request)
+        let decoded = try #require(IPCCodec.decode(IPCRequest.self, from: encoded))
         #expect(decoded == request)
+        #expect(decoded.screen?.action == "ocr_region")
+        #expect(decoded.screen?.windowID == nil)
 
         let response = IPCResponse(
             ok: true,
-            version: AppInfo.version,
-            humanHelp: HumanHelpStatus(id: "abc", state: .pending, request: request.humanRequest, createdAt: 123)
+            screen: .success(.object(["text": .string("hello")]))
         )
-        let responseLine = try IPCCodec.encodeLine(response)
-        #expect(IPCCodec.decode(IPCResponse.self, from: responseLine) == response)
+        let responseData = try IPCCodec.encodeLine(response)
+        let decodedResponse = try #require(IPCCodec.decode(IPCResponse.self, from: responseData))
+        #expect(decodedResponse == response)
+        #expect(decodedResponse.screen?.data?.objectValue?["text"]?.stringValue == "hello")
     }
 
-    @Test func humanStatusDecodesWithoutOptionalFields() throws {
-        let json = Data("{\"id\":\"x\",\"state\":\"timedOut\"}".utf8)
-        let status = try JSONDecoder().decode(HumanHelpStatus.self, from: json)
-        #expect(status.id == "x")
-        #expect(status.state == .timedOut)
-        #expect(status.createdAt == 0)
-        #expect(status.request == nil)
+    @Test func screenResultDecodesFailure() throws {
+        let response = IPCResponse(
+            ok: false,
+            error: "Screen Recording permission is required.",
+            screen: .failure("Screen Recording permission is required.")
+        )
+        let data = try IPCCodec.encodeLine(response)
+        let decoded = try #require(IPCCodec.decode(IPCResponse.self, from: data))
+        #expect(decoded.ok == false)
+        #expect(decoded.error == "Screen Recording permission is required.")
+        #expect(decoded.screen?.ok == false)
+        #expect(decoded.screen?.error == "Screen Recording permission is required.")
     }
 }

@@ -47,7 +47,7 @@ struct CaptureOutputOptions: Sendable {
     let format: ImageOutputFormat
     let quality: Double
 
-    init(_ request: MacControlRequest) {
+    init(_ request: ScreenRequest) {
         let tierRaw = request.tier ?? ImageTranscoder.defaultTier.rawValue
         if let explicitEdge = request.maxEdge {
             self.maxEdge = explicitEdge
@@ -75,10 +75,10 @@ nonisolated func makeImageData(from image: CGImage, options: CaptureOutputOption
     ImageTranscoder.encode(image, format: options.format, quality: options.quality)
 }
 
-extension SystemMacControl {
+extension SystemScreenDriver {
     // MARK: - Screen capture
 
-    func captureScreen(_ request: MacControlRequest) -> MacControlResult {
+    func captureScreen(_ request: ScreenRequest) -> ScreenResult {
         _ = NSApplication.shared
         let descriptors = screenDescriptors()
         guard !descriptors.isEmpty else {
@@ -119,7 +119,7 @@ extension SystemMacControl {
                     scDisplay = nil
                 }
                 guard let scDisplay else {
-                    throw MacControlDriverError("Display \(displayID) is not available for capture.")
+                    throw ScreenDriverError("Display \(displayID) is not available for capture.")
                 }
                 let filter = SCContentFilter(display: scDisplay, excludingWindows: [])
                 let config = SCStreamConfiguration()
@@ -129,7 +129,7 @@ extension SystemMacControl {
                 config.capturesAudio = false
                 let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
                 guard let data = makeImageData(from: image, options: options) else {
-                    throw MacControlDriverError("Could not encode the screenshot as \(options.format.label.uppercased()).")
+                    throw ScreenDriverError("Could not encode the screenshot as \(options.format.label.uppercased()).")
                 }
                 return CapturedImage(data: data, width: image.width, height: image.height)
             }
@@ -155,7 +155,7 @@ extension SystemMacControl {
         }
     }
 
-    func captureWindow(_ request: MacControlRequest) -> MacControlResult {
+    func captureWindow(_ request: ScreenRequest) -> ScreenResult {
         _ = NSApplication.shared
         guard let windowID = request.windowID else {
             return .failure("'window_id' is required for capture_window.")
@@ -166,7 +166,7 @@ extension SystemMacControl {
         // Minimized windows have no capturable content; fail with a clear hint.
         if AXIsProcessTrusted(), let axWindow = axWindow(for: record),
            axBool(axWindow, kAXMinimizedAttribute) == true {
-            return .failure("Window \(windowID) is minimized. Restore it first (minimize_window with minimized=false), then capture again.")
+            return .failure("Window \(windowID) is minimized. Restore it first, then try again.")
         }
 
         let descriptors = screenDescriptors()
@@ -191,7 +191,7 @@ extension SystemMacControl {
                     window = content.windows.first(where: { $0.windowID == windowID })
                 }
                 guard let window else {
-                    throw MacControlDriverError("Window \(windowID) is not available for capture (it may be minimized or not capturable).")
+                    throw ScreenDriverError("Window \(windowID) is not available for capture (it may be minimized or not capturable).")
                 }
                 let filter = SCContentFilter(desktopIndependentWindow: window)
                 let config = SCStreamConfiguration()
@@ -201,7 +201,7 @@ extension SystemMacControl {
                 config.capturesAudio = false
                 let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
                 guard let data = makeImageData(from: image, options: options) else {
-                    throw MacControlDriverError("Could not encode the screenshot as \(options.format.label.uppercased()).")
+                    throw ScreenDriverError("Could not encode the screenshot as \(options.format.label.uppercased()).")
                 }
                 return CapturedImage(data: data, width: image.width, height: image.height)
             }
@@ -229,7 +229,7 @@ extension SystemMacControl {
         }
     }
 
-    func captureRegion(_ request: MacControlRequest) -> MacControlResult {
+    func captureRegion(_ request: ScreenRequest) -> ScreenResult {
         _ = NSApplication.shared
         guard let x = request.x, let y = request.y,
               let width = request.width, let height = request.height,
@@ -239,7 +239,7 @@ extension SystemMacControl {
         let region = CGRect(x: x, y: y, width: width, height: height)
         let descriptors = screenDescriptors()
         let candidates = descriptors.map { descriptor in
-            (descriptor, MacScreenGeometry.intersectionArea(region, descriptor.topLeftFrame))
+            (descriptor, ScreenGeometry.intersectionArea(region, descriptor.topLeftFrame))
         }
         guard let best = candidates.max(by: { $0.1 < $1.1 }), best.1 > 0 else {
             return .failure("Region \(Int(x)),\(Int(y)) \(Int(width))x\(Int(height)) is outside all displays.")
@@ -271,7 +271,7 @@ extension SystemMacControl {
                 let content = try await contentCache.content()
                 guard let scDisplay = content.displays.first(where: { $0.displayID == displayID })
                     ?? content.displays.first(where: { $0.displayID == CGMainDisplayID() }) else {
-                    throw MacControlDriverError("Display \(displayID) is not available for capture.")
+                    throw ScreenDriverError("Display \(displayID) is not available for capture.")
                 }
                 let filter = SCContentFilter(display: scDisplay, excludingWindows: [])
                 let config = SCStreamConfiguration()
@@ -282,7 +282,7 @@ extension SystemMacControl {
                 config.capturesAudio = false
                 let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
                 guard let data = makeImageData(from: image, options: options) else {
-                    throw MacControlDriverError("Could not encode the screenshot as \(options.format.label.uppercased()).")
+                    throw ScreenDriverError("Could not encode the screenshot as \(options.format.label.uppercased()).")
                 }
                 return CapturedImage(data: data, width: image.width, height: image.height)
             }
@@ -318,7 +318,7 @@ extension SystemMacControl {
                 attributes: [.posixPermissions: 0o700]
             )
         } catch {
-            throw MacControlDriverError("Could not create the capture directory: \(error.localizedDescription)")
+            throw ScreenDriverError("Could not create the capture directory: \(error.localizedDescription)")
         }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -330,7 +330,7 @@ extension SystemMacControl {
             try data.write(to: url, options: .atomic)
             try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         } catch {
-            throw MacControlDriverError("Could not save the screenshot: \(error.localizedDescription)")
+            throw ScreenDriverError("Could not save the screenshot: \(error.localizedDescription)")
         }
         pruneCaptures(keepingNewest: 500)
         return (url.path, data.count)

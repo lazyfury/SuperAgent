@@ -30,9 +30,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         environment.start()
         // Another instance already owns the hook socket: ask it to show its main
-        // window, then step aside instead of adding a second menu bar icon.
+        // window only when this launch is supposed to be visible (e.g. the user
+        // double-clicked the app), then step aside instead of adding a second
+        // menu bar icon. Login-item/background tool launches must stay silent.
         if environment.integration.anotherInstanceRunning {
-            _ = HookClient.send(IPCRequest(op: "show"), to: SocketPath.candidateSocketURLs(), timeoutMs: 300)
+            if shouldShowMainWindowOnLaunch() {
+                _ = HookClient.send(IPCRequest(op: "show"), to: SocketPath.candidateSocketURLs(), timeoutMs: 300)
+            }
             NSApp.terminate(nil)
             return
         }
@@ -54,26 +58,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Double-clicking the app (Finder / Launchpad / Dock / `open -a`) should
     /// bring up the main window, even when the menu bar icon is hidden. Login
-    /// item launches, background hook launches (`--background`) and URL launches
-    /// (`agenthelper://…`) must not pop the window.
+    /// item launches and background tool launches (`--background`) stay silent
+    /// when their silent-startup settings are enabled (both default on); URL
+    /// launches (`agenthelper://…`) stay silent and are handled by `open urls`.
     private func shouldShowMainWindowOnLaunch() -> Bool {
-        if CommandLine.arguments.contains("--background") {
-            return false
-        }
-        guard let event = NSAppleEventManager.shared().currentAppleEvent else {
-            return true
-        }
-        guard event.eventClass == AEEventClass(kCoreEventClass),
-              event.eventID == AEEventID(kAEOpenApplication) else {
-            return false
-        }
-        if event.paramDescriptor(forKeyword: AEKeyword(keyAELaunchedAsLogInItem)) != nil {
-            return false
-        }
-        if event.paramDescriptor(forKeyword: AEKeyword(keyAELaunchedAsServiceItem)) != nil {
-            return false
-        }
-        return true
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let isOpenApplication = event?.eventClass == AEEventClass(kCoreEventClass)
+            && event?.eventID == AEEventID(kAEOpenApplication)
+        let launchedAsLoginItem: Bool = {
+            if CommandLine.arguments.contains("--login-item") { return true }
+            guard let event, isOpenApplication else { return false }
+            return event.paramDescriptor(forKeyword: AEKeyword(keyAELaunchedAsLogInItem)) != nil
+                || event.paramDescriptor(forKeyword: AEKeyword(keyAELaunchedAsServiceItem)) != nil
+        }()
+        let launchedViaURL = event != nil && !isOpenApplication
+        return LaunchPresentation.shouldShowMainWindow(
+            arguments: CommandLine.arguments,
+            launchedAsLoginItem: launchedAsLoginItem,
+            launchedViaURL: launchedViaURL,
+            silentAtLogin: environment?.settings.silentLaunchAtLogin ?? true,
+            silentForToolRequests: environment?.settings.silentLaunchForToolRequests ?? true
+        )
     }
 
     func showMainWindow() {

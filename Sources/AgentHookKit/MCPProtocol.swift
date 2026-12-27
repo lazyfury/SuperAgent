@@ -3,26 +3,30 @@ import CoreFoundation
 import Foundation
 
 /// Minimal MCP (Model Context Protocol) stdio server handler exposing
-/// `ask_human` plus the Mac Control screen/window/input tools. Newline-delimited
-/// JSON-RPC 2.0 on stdin/stdout.
+/// `ask_human` plus the standalone Screen Capture, OCR and image-resize tools.
+/// Newline-delimited JSON-RPC 2.0 on stdin/stdout.
 ///
 /// The handler is transport-independent so it can be unit-tested: feed it one
 /// line and inspect the response line.
 public final class AgentHelperMCPHandler {
     public typealias AskHandler = (HumanHelpRequest) -> HumanHelpClient.Result
-    public typealias ControlHandler = (MacControlRequest) -> MacControlResult
+    public typealias CaptureHandler = (ScreenRequest) -> ScreenResult
+    public typealias OCRHandler = (ScreenRequest) -> ScreenResult
 
     private let ask: AskHandler
-    private let control: ControlHandler
+    private let capture: CaptureHandler
+    private let ocr: OCRHandler
     private var clientName: String?
     private var protocolVersion = "2024-11-05"
 
     public init(
         ask: @escaping AskHandler = { HumanHelpClient.ask($0) },
-        control: @escaping ControlHandler = { MacControlClient.perform($0) }
+        capture: @escaping CaptureHandler = { ScreenClient.perform($0) },
+        ocr: @escaping OCRHandler = { ScreenClient.perform($0) }
     ) {
         self.ask = ask
-        self.control = control
+        self.capture = capture
+        self.ocr = ocr
     }
 
     public static let toolName = "ask_human"
@@ -104,7 +108,7 @@ public final class AgentHelperMCPHandler {
                     "name": CLIPaths.mcpServerName,
                     "version": AppInfo.version,
                 ],
-                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen — Agent Helper shows a floating guidance card at the target location. For Mac Control: start with list_windows / screen_info / ui_elements; to read screen text use ocr_window / ocr_screen / ocr_region first (plain text by default, cheapest in tokens; pass boxes=true for screen-point boxes); only call capture_window / capture_screen / capture_region (default tier 'm' = 1280px JPEG, use pixel_to_point for coordinates) when you need visual layout/icons or to verify after acting; prefer ax_press over coordinate clicks when possible. Screenshots/OCR require Screen Recording permission; input actions require the user-enabled input setting.",
+                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen. Screen tools: start with list_windows / screen_info; read screen text with ocr_window / ocr_screen / ocr_region first (plain text, capped at max_chars; boxes=true only when coordinates are needed); use capture_* (default tier m JPEG, pixel_to_point for coordinates) only for visual layout/icons or verification. image_resize scales/transcodes local images (default tier m JPEG). This server does not control mouse/keyboard or browsers; for those use external open-source tools (see docs/open-source-tools.md).",
             ]
             return encodeResult(id: id, result: result)
 
@@ -121,7 +125,12 @@ public final class AgentHelperMCPHandler {
                 "description": Self.toolDescription,
                 "inputSchema": Self.toolInputSchema,
             ]
-            return encodeResult(id: id, result: ["tools": [askHuman] + MCPControlToolCatalog.tools])
+            return encodeResult(id: id, result: [
+                "tools": [askHuman]
+                    + MCPCaptureToolCatalog.tools
+                    + MCPOCRToolCatalog.tools
+                    + MCPImageToolCatalog.tools,
+            ])
 
         case "tools/call":
             guard hasID else { return nil }
@@ -138,8 +147,20 @@ public final class AgentHelperMCPHandler {
             return encodeError(id: id, code: -32602, message: "Missing tool name")
         }
         let args = params["arguments"] as? [String: Any] ?? [:]
-        if MCPControlToolCatalog.isControlTool(name) {
-            return handleControlToolCall(id: id, name: name, args: args)
+        if MCPCaptureToolCatalog.isCaptureTool(name) {
+            return handleScreenToolCall(id: id, name: name, args: args, isCapture: true)
+        }
+        if MCPOCRToolCatalog.isOCRTool(name) {
+            return handleScreenToolCall(id: id, name: name, args: args, isCapture: false)
+        }
+        if name == MCPImageToolCatalog.toolName {
+            switch MCPImageToolCatalog.perform(arguments: args) {
+            case .success(let data):
+                let structured = data.objectValue?.mapValues { $0.toAny() }
+                return encodeToolResult(id: id, text: data.jsonText(), isError: false, structured: structured)
+            case .failure(let error):
+                return encodeToolResult(id: id, text: "Error: \(error.message)", isError: true)
+            }
         }
         guard name == Self.toolName else {
             return encodeError(id: id, code: -32602, message: "Unknown tool: \(name)")
@@ -196,21 +217,32 @@ public final class AgentHelperMCPHandler {
         )
     }
 
-    private func handleControlToolCall(id: Any, name: String, args: [String: Any]) -> Data? {
-        let request: MacControlRequest
-        switch MCPControlToolCatalog.makeRequest(name: name, arguments: args) {
-        case .success(let value):
-            request = value
-        case .failure(let error):
-            return encodeToolResult(id: id, text: "Error: \(error.message)", isError: true)
+    private func handleScreenToolCall(
+        id: Any,
+        name: String,
+        args: [String: Any],
+        isCapture: Bool
+    ) -> Data? {
+        let request: ScreenRequest
+        let result: ScreenResult
+        if isCapture {
+            switch MCPCaptureToolCatalog.makeRequest(name: name, arguments: args) {
+            case .success(let value): request = value
+            case .failure(let error):
+                return encodeToolResult(id: id, text: "Error: \(error.message)", isError: true)
+            }
+            result = capture(request)
+        } else {
+            switch MCPOCRToolCatalog.makeRequest(name: name, arguments: args) {
+            case .success(let value): request = value
+            case .failure(let error):
+                return encodeToolResult(id: id, text: "Error: \(error.message)", isError: true)
+            }
+            result = ocr(request)
         }
-        let result = control(request)
         if result.ok {
             let data = result.data ?? .object([:])
-            var structured: [String: Any]?
-            if let object = data.objectValue {
-                structured = object.mapValues { $0.toAny() }
-            }
+            let structured = data.objectValue?.mapValues { $0.toAny() }
             return encodeToolResult(
                 id: id,
                 text: data.jsonText(),
@@ -220,7 +252,7 @@ public final class AgentHelperMCPHandler {
         }
         return encodeToolResult(
             id: id,
-            text: "Error: \(result.error ?? "Mac Control request failed")",
+            text: "Error: \(result.error ?? "Screen request failed")",
             isError: true
         )
     }

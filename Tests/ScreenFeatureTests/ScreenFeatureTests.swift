@@ -1,0 +1,211 @@
+import AgentHookKit
+import AppCore
+import Foundation
+import Testing
+@testable import ScreenFeature
+
+@MainActor
+private final class FakeScreenDriver: ScreenControlling {
+    var result = ScreenResult.success(.object(["count": .number(1)]))
+    var permissionStatus = ScreenPermissionStatus(screenRecording: false)
+    var performed: [ScreenRequest] = []
+    var requestedPermissions: [ScreenPermissionKind] = []
+    var openedSettings: [ScreenPermissionKind] = []
+
+    func perform(_ request: ScreenRequest) -> ScreenResult {
+        performed.append(request)
+        return result
+    }
+
+    func permissions() -> ScreenPermissionStatus {
+        permissionStatus
+    }
+
+    func requestPermission(_ kind: ScreenPermissionKind) {
+        requestedPermissions.append(kind)
+        if kind == .screenRecording { permissionStatus.screenRecording = true }
+    }
+
+    func openPermissionSettings(_ kind: ScreenPermissionKind) {
+        openedSettings.append(kind)
+    }
+}
+
+@MainActor
+struct ScreenControllerTests {
+    @Test func normalizesAndRecordsCalls() {
+        let driver = FakeScreenDriver()
+        let controller = ScreenToolController(kind: .capture, driver: driver)
+
+        let result = controller.handle(ScreenRequest(action: "  List_Windows ", app: "Safari"))
+        #expect(result.ok)
+        #expect(driver.performed.count == 1)
+        #expect(driver.performed.first?.action == "list_windows")
+        #expect(driver.performed.first?.app == "Safari")
+        #expect(controller.history.count == 1)
+        #expect(controller.history.first?.action == "list_windows")
+        #expect(controller.history.first?.ok == true)
+        #expect(controller.history.first?.detail == "1 items")
+
+        let bad = controller.handle(ScreenRequest(action: "does_not_exist"))
+        #expect(!bad.ok)
+        #expect(bad.error?.contains("Unknown action") == true)
+        #expect(driver.performed.count == 1, "invalid actions must not reach the driver")
+        #expect(controller.history.count == 2)
+        #expect(controller.history.first?.ok == false)
+        #expect(controller.history.first?.error?.contains("Unknown action") == true)
+    }
+
+    @Test func historyIsCappedAndClearable() {
+        let driver = FakeScreenDriver()
+        let controller = ScreenToolController(kind: .capture, driver: driver)
+        controller.maxHistory = 3
+        for _ in 0..<5 {
+            _ = controller.handle(ScreenRequest(action: "list_windows"))
+        }
+        #expect(controller.history.count == 3)
+        controller.clearHistory()
+        #expect(controller.history.isEmpty)
+    }
+
+    @Test func toolsOnlyHandleTheirOwnActions() {
+        let driver = FakeScreenDriver()
+        let capture = ScreenToolController(kind: .capture, driver: driver)
+        let ocr = ScreenToolController(kind: .ocr, driver: driver)
+
+        let wrongForCapture = capture.handle(ScreenRequest(action: "ocr_screen"))
+        #expect(!wrongForCapture.ok)
+        #expect(wrongForCapture.error?.contains("OCR tool") == true)
+        #expect(driver.performed.isEmpty)
+
+        let wrongForOCR = ocr.handle(ScreenRequest(action: "capture_screen"))
+        #expect(!wrongForOCR.ok)
+        #expect(wrongForOCR.error?.contains("Screen Capture tool") == true)
+        #expect(driver.performed.isEmpty)
+
+        #expect(capture.handle(ScreenRequest(action: "capture_screen")).ok)
+        #expect(ocr.handle(ScreenRequest(action: "ocr_screen")).ok)
+        #expect(driver.performed.map(\.action) == ["capture_screen", "ocr_screen"])
+    }
+
+    @Test func captureDetailIncludesPathAndDimensions() {
+        let driver = FakeScreenDriver()
+        driver.result = .success(.object([
+            "path": .string("/tmp/shot.png"),
+            "width": .number(800),
+            "height": .number(600),
+        ]))
+        let controller = ScreenToolController(kind: .capture, driver: driver)
+        let result = controller.handle(ScreenRequest(action: "capture_screen"))
+        #expect(result.ok)
+        #expect(controller.history.first?.detail == "/tmp/shot.png (800×600 px)")
+
+        driver.result = .failure("Screen Recording permission is required.")
+        let failed = controller.handle(ScreenRequest(action: "capture_window", windowID: 42))
+        #expect(!failed.ok)
+        #expect(controller.history.first?.ok == false)
+        #expect(controller.history.first?.error == "Screen Recording permission is required.")
+        #expect(controller.history.first?.detail == nil)
+    }
+
+    @Test func ocrDetailShowsCharacters() {
+        let driver = FakeScreenDriver()
+        driver.result = .success(.object(["text": .string("hello world")]))
+        let controller = ScreenToolController(kind: .ocr, driver: driver)
+        let result = controller.handle(ScreenRequest(action: "ocr_screen"))
+        #expect(result.ok)
+        #expect(controller.history.first?.detail == "11 chars")
+
+        driver.result = .success(.object([
+            "text": .string("hello"),
+            "truncated": .bool(true),
+            "lines": .array([]),
+        ]))
+        _ = controller.handle(ScreenRequest(action: "ocr_screen"))
+        #expect(controller.history.first?.detail == "5 chars (truncated)")
+    }
+
+    @Test func permissionHelpersRefreshStatus() {
+        let driver = FakeScreenDriver()
+        let controller = ScreenToolController(kind: .capture, driver: driver)
+        #expect(!controller.permissions.screenRecording)
+
+        controller.requestPermission(.screenRecording)
+        #expect(driver.requestedPermissions == [.screenRecording])
+        #expect(controller.permissions.screenRecording)
+
+        controller.openPermissionSettings(.screenRecording)
+        #expect(driver.openedSettings == [.screenRecording])
+
+        driver.permissionStatus.screenRecording = false
+        controller.refreshPermissions()
+        #expect(!controller.permissions.screenRecording)
+    }
+}
+
+@MainActor
+struct ScreenToolTests {
+    @Test func captureToolStatusTracksScreenRecording() {
+        let driver = FakeScreenDriver()
+        let controller = ScreenToolController(kind: .capture, driver: driver)
+        let tool = CaptureTool(controller: controller)
+        #expect(tool.id == "screen-capture")
+        #expect(!tool.status.isActive)
+        #expect(tool.status.text == L10n.t("Screen Recording needed"))
+
+        driver.permissionStatus.screenRecording = true
+        tool.start()
+        #expect(tool.status.isActive)
+        #expect(tool.status.text == L10n.t("Ready"))
+    }
+
+    @Test func ocrToolStatusTracksScreenRecording() {
+        let driver = FakeScreenDriver()
+        let controller = ScreenToolController(kind: .ocr, driver: driver)
+        let tool = OCRTool(controller: controller)
+        #expect(tool.id == "ocr")
+        #expect(!tool.status.isActive)
+        driver.permissionStatus.screenRecording = true
+        controller.refreshPermissions()
+        #expect(tool.status.isActive)
+    }
+
+    @Test func hookRequestRoutesThroughController() {
+        let driver = FakeScreenDriver()
+        let controller = ScreenToolController(kind: .capture, driver: driver)
+        let tool = CaptureTool(controller: controller)
+        let request = IPCRequest(
+            op: "capture",
+            tool: "screen-capture",
+            screen: ScreenRequest(action: "list_windows")
+        )
+        let response = tool.handleHookRequest(request)
+        #expect(response.ok)
+        #expect(response.error == nil)
+        #expect(response.screen?.ok == true)
+        #expect(driver.performed.first?.action == "list_windows")
+
+        let wrongOp = tool.handleHookRequest(IPCRequest(op: "ocr", screen: ScreenRequest(action: "list_windows")))
+        #expect(!wrongOp.ok)
+
+        driver.result = .failure("permission denied")
+        let failed = tool.handleHookRequest(IPCRequest(op: "capture", screen: ScreenRequest(action: "capture_screen")))
+        #expect(!failed.ok)
+        #expect(failed.screen?.ok == false)
+    }
+
+    @Test func ocrHookRequestRoutesThroughController() {
+        let driver = FakeScreenDriver()
+        driver.result = .success(.object(["text": .string("hello")]))
+        let controller = ScreenToolController(kind: .ocr, driver: driver)
+        let tool = OCRTool(controller: controller)
+        let response = tool.handleHookRequest(IPCRequest(
+            op: "ocr",
+            tool: "ocr",
+            screen: ScreenRequest(action: "ocr_screen")
+        ))
+        #expect(response.ok)
+        #expect(response.screen?.data?.objectValue?["text"]?.stringValue == "hello")
+        #expect(driver.performed.first?.action == "ocr_screen")
+    }
+}

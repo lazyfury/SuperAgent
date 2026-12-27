@@ -86,10 +86,16 @@ public final class AgentIntegrationService {
                 return IPCResponse(ok: false, error: "Human help tool is unavailable")
             }
             return handler.handleHookRequest(request)
-        case "control":
-            let toolID = (request.tool?.isEmpty == false) ? request.tool! : CLIPaths.macControlToolID
+        case "capture":
+            let toolID = (request.tool?.isEmpty == false) ? request.tool! : CLIPaths.captureToolID
             guard let handler = handlers[toolID] else {
-                return IPCResponse(ok: false, error: "Mac Control tool is unavailable")
+                return IPCResponse(ok: false, error: "Screen Capture tool is unavailable")
+            }
+            return handler.handleHookRequest(request)
+        case "ocr":
+            let toolID = (request.tool?.isEmpty == false) ? request.tool! : CLIPaths.ocrToolID
+            guard let handler = handlers[toolID] else {
+                return IPCResponse(ok: false, error: "OCR tool is unavailable")
             }
             return handler.handleHookRequest(request)
         default:

@@ -22,6 +22,8 @@ struct SettingsStoreTests {
         #expect(store.notifyOnAutoStop == true)
         #expect(store.showCountdownInMenuBar == true)
         #expect(store.hideMenuBarIcon == false)
+        #expect(store.silentLaunchAtLogin == true)
+        #expect(store.silentLaunchForToolRequests == true)
         #expect(store.floatingWidgetEnabled == true)
         #expect(store.floatingPosition == .dockRight)
         #expect(store.floatingFreeX == 0)
@@ -46,6 +48,8 @@ struct SettingsStoreTests {
         first.notifyOnAutoStop = false
         first.showCountdownInMenuBar = false
         first.hideMenuBarIcon = true
+        first.silentLaunchAtLogin = false
+        first.silentLaunchForToolRequests = false
         first.floatingWidgetEnabled = false
         first.floatingPosition = .left
         first.floatingFreeX = 42
@@ -65,6 +69,8 @@ struct SettingsStoreTests {
         #expect(second.notifyOnAutoStop == false)
         #expect(second.showCountdownInMenuBar == false)
         #expect(second.hideMenuBarIcon == true)
+        #expect(second.silentLaunchAtLogin == false)
+        #expect(second.silentLaunchForToolRequests == false)
         #expect(second.floatingWidgetEnabled == false)
         #expect(second.floatingPosition == .left)
         #expect(second.floatingFreeX == 42)
@@ -77,6 +83,8 @@ struct SettingsStoreTests {
         #expect(second.keepAwakeOnSessionStart == true)
         #expect(second.snapshot.defaultMode == .systemOnly)
         #expect(second.snapshot.agentIdleTTL == 900)
+        #expect(second.snapshot.silentLaunchAtLogin == false)
+        #expect(second.snapshot.silentLaunchForToolRequests == false)
     }
 
     @Test func legacyDefaultsAreMigratedOnce() {

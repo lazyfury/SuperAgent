@@ -28,8 +28,10 @@ enum CLI {
             return runFloating(args)
         case "human":
             return runHuman(args)
-        case "control":
-            return runControl(args)
+        case "capture":
+            return runCapture(args)
+        case "ocr":
+            return runOCR(args)
         case "image":
             return runImage(args)
         case "mcp":
@@ -426,22 +428,31 @@ enum CLI {
         """)
     }
 
-    // MARK: - control (Mac Control)
+    // MARK: - capture (Screen Capture)
 
-    private static func runControl(_ args: [String]) -> Int32 {
-        guard let action = args.first, !action.isEmpty, !action.hasPrefix("-") else {
-            printControlUsage()
+    private static func runCapture(_ args: [String]) -> Int32 {
+        guard let rawAction = args.first, !rawAction.isEmpty, !rawAction.hasPrefix("-") else {
+            printCaptureUsage()
             return 2
         }
+        let action: ScreenAction
+        switch rawAction.lowercased() {
+        case "permissions": action = .permissions
+        case "list_windows": action = .listWindows
+        case "screen_info": action = .screenInfo
+        case "screen", "capture_screen": action = .captureScreen
+        case "window", "capture_window": action = .captureWindow
+        case "region", "capture_region": action = .captureRegion
+        default:
+            FileHandle.standardError.write(Data("capture: unknown action '\(rawAction)'\n".utf8))
+            printCaptureUsage()
+            return 2
+        }
+
         let flags = parseFlags(Array(args.dropFirst()))
-        var request = MacControlRequest(action: action)
+        var request = ScreenRequest(action: action)
         request.app = flags["app"]
         request.title = flags["title"]
-        request.role = flags["role"]
-        request.query = flags["query"]
-        request.text = flags["text"]
-        request.key = flags["key"]
-        request.button = flags["button"]
 
         func intFlag(_ key: String) -> Int? {
             guard let raw = flags[key], !raw.isEmpty else { return nil }
@@ -467,53 +478,136 @@ enum CLI {
 
         request.windowID = uint32Flag("window-id")
         if let raw = flags["pid"], !raw.isEmpty { request.pid = Int32(raw) }
-        request.index = intFlag("index")
-        if let raw = flags["path"], !raw.isEmpty {
-            request.path = raw.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
-        }
         request.x = doubleFlag("x")
         request.y = doubleFlag("y")
         request.width = doubleFlag("width")
         request.height = doubleFlag("height")
         request.display = uint32Flag("display")
-        request.count = intFlag("count")
-        request.maxDepth = intFlag("max-depth")
         request.limit = intFlag("limit")
         request.tier = flags["tier"]
         request.maxEdge = intFlag("max-edge")
         request.format = flags["format"]
         request.quality = doubleFlag("quality")
-        request.level = flags["level"]
-        request.maxChars = intFlag("max-chars")
-        if let value = boolFlag("boxes") {
-            guard let bool = value else {
-                FileHandle.standardError.write(Data("control: --boxes must be true or false\n".utf8))
-                return 2
-            }
-            request.boxes = bool
-        }
-        if let raw = flags["modifiers"], !raw.isEmpty {
-            request.modifiers = raw
-                .split(whereSeparator: { $0 == "," || $0 == ";" })
-                .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-        }
-        if let value = boolFlag("minimized") {
-            guard let bool = value else {
-                FileHandle.standardError.write(Data("control: --minimized must be true or false\n".utf8))
-                return 2
-            }
-            request.minimized = bool
-        }
         if let value = boolFlag("all") {
             guard let bool = value else {
-                FileHandle.standardError.write(Data("control: --all must be true or false\n".utf8))
+                FileHandle.standardError.write(Data("capture: --all must be true or false\n".utf8))
                 return 2
             }
             request.all = bool
         }
 
-        let result = MacControlClient.perform(request)
+        return emitScreenResult(ScreenClient.perform(request), prefix: "capture")
+    }
+
+    private static func printCaptureUsage() {
+        print("""
+        USAGE
+          agenthelper capture <action> [options]
+
+        ACTIONS
+          permissions
+          list_windows [--app <name>] [--pid <pid>] [--title <text>] [--all] [--limit <n>]
+          screen_info
+          screen [--display <id>] [capture options]
+          window --window-id <id> [capture options]
+          region --x <pt> --y <pt> --width <pt> --height <pt> [capture options]
+
+        CAPTURE OPTIONS
+          --tier full|l|m|s|xs   Long-edge tier (default m = 1280px).
+          --max-edge <px>        Custom max long-edge px (64-6000); overrides tier.
+          --format jpeg|png      Default jpeg.
+          --quality <0.1-1.0>    JPEG quality (default 0.8).
+
+        Screenshots are saved under ~/Library/Application Support/AgentHelper/
+        captures and return path, pixel size, frame/region and pixel_to_point.
+        Full action names (capture_screen, capture_window, capture_region) also
+        work. Needs Screen Recording permission. Prints a JSON object; exits 0
+        on success, 1 on failure.
+        """)
+    }
+
+    // MARK: - ocr
+
+    private static func runOCR(_ args: [String]) -> Int32 {
+        guard let rawAction = args.first, !rawAction.isEmpty, !rawAction.hasPrefix("-") else {
+            printOCRUsage()
+            return 2
+        }
+        let action: ScreenAction
+        switch rawAction.lowercased() {
+        case "screen", "ocr_screen": action = .ocrScreen
+        case "window", "ocr_window": action = .ocrWindow
+        case "region", "ocr_region": action = .ocrRegion
+        default:
+            FileHandle.standardError.write(Data("ocr: unknown action '\(rawAction)'\n".utf8))
+            printOCRUsage()
+            return 2
+        }
+
+        let flags = parseFlags(Array(args.dropFirst()))
+        var request = ScreenRequest(action: action)
+
+        func intFlag(_ key: String) -> Int? {
+            guard let raw = flags[key], !raw.isEmpty else { return nil }
+            return Int(raw)
+        }
+        func uint32Flag(_ key: String) -> UInt32? {
+            guard let raw = flags[key], !raw.isEmpty else { return nil }
+            return UInt32(raw)
+        }
+        func doubleFlag(_ key: String) -> Double? {
+            guard let raw = flags[key], !raw.isEmpty else { return nil }
+            return Double(raw)
+        }
+
+        request.windowID = uint32Flag("window-id")
+        request.display = uint32Flag("display")
+        request.x = doubleFlag("x")
+        request.y = doubleFlag("y")
+        request.width = doubleFlag("width")
+        request.height = doubleFlag("height")
+        request.level = flags["level"]
+        request.maxChars = intFlag("max-chars")
+        if let raw = flags["boxes"] {
+            if raw.isEmpty {
+                request.boxes = true
+            } else {
+                switch raw.lowercased() {
+                case "1", "true", "yes", "on": request.boxes = true
+                case "0", "false", "no", "off": request.boxes = false
+                default:
+                    FileHandle.standardError.write(Data("ocr: --boxes must be true or false\n".utf8))
+                    return 2
+                }
+            }
+        }
+
+        return emitScreenResult(ScreenClient.perform(request), prefix: "ocr")
+    }
+
+    private static func printOCRUsage() {
+        print("""
+        USAGE
+          agenthelper ocr <action> [options]
+
+        ACTIONS
+          screen [--display <id>] [ocr options]
+          window --window-id <id> [ocr options]
+          region --x <pt> --y <pt> --width <pt> --height <pt> [ocr options]
+
+        OCR OPTIONS
+          --level accurate|fast  Default accurate.
+          --boxes [true|false]   Add line bounding boxes in screen points.
+          --max-chars <n>        Max text chars returned (200-50000, default 6000).
+
+        Reads text with macOS Vision without saving an image; plain text by
+        default (cheaper than screenshots). Full action names (ocr_screen,
+        ocr_window, ocr_region) also work. Needs Screen Recording permission.
+        Prints a JSON object; exits 0 on success, 1 on failure.
+        """)
+    }
+
+    private static func emitScreenResult(_ result: ScreenResult, prefix: String) -> Int32 {
         if result.ok {
             let data = result.data ?? .object([:])
             let encoder = JSONEncoder()
@@ -525,45 +619,8 @@ enum CLI {
             }
             return 0
         }
-        FileHandle.standardError.write(Data("control: \(result.error ?? "request failed")\n".utf8))
+        FileHandle.standardError.write(Data("\(prefix): \(result.error ?? "request failed")\n".utf8))
         return 1
-    }
-
-    private static func printControlUsage() {
-        print("""
-        USAGE
-          agenthelper control <action> [options]
-
-        ACTIONS
-          permissions
-          list_apps [--query <text>] [--limit <n>]
-          list_processes [--query <text>] [--limit <n>]
-          list_windows [--app <name>] [--pid <pid>] [--title <text>] [--all] [--limit <n>]
-          screen_info
-          ui_elements --window-id <id> [--max-depth <1-8>] [--limit <n>]
-          ocr_screen [--display <id>] [--level accurate|fast] [--boxes] [--max-chars <n>]
-          ocr_window --window-id <id> [--level accurate|fast] [--boxes] [--max-chars <n>]
-          ocr_region --x <pt> --y <pt> --width <pt> --height <pt> [--level accurate|fast] [--boxes] [--max-chars <n>]
-          capture_screen [--display <id>] [--tier full|l|m|s|xs] [--max-edge <px>] [--format jpeg|png] [--quality <0.1-1.0>]
-          capture_window --window-id <id> [--tier ...] [--max-edge <px>] [--format jpeg|png] [--quality <0.1-1.0>]
-          capture_region --x <pt> --y <pt> --width <pt> --height <pt> [--tier ...] [--max-edge <px>] [--format jpeg|png] [--quality <0.1-1.0>]
-          focus_window --window-id <id>
-          move_resize_window --window-id <id> [--x <pt>] [--y <pt>] [--width <pt>] [--height <pt>]
-          minimize_window --window-id <id> [--minimized true|false]
-          ax_press --window-id <id> [--path 0,2,1] [--index <n>] [--role <AXRole>] [--title <text>]
-          click --x <pt> --y <pt> [--button left|right] [--count 1-3]
-          type_text --text <text>
-          press_key --key <key|combo> [--modifiers cmd,shift]
-
-        Coordinates are screen points with a top-left origin on the primary
-        display (same as list_windows bounds). OCR actions return plain text and
-        save no image; add --boxes (or boxes=true) for line bounding boxes in
-        screen points (default max 6000 chars). Screenshots default to JPEG q0.8
-        at tier m (1280px long edge); the result includes pixel_to_point for
-        mapping saved pixel coordinates back to screen points. Click/type/ax_press
-        need "Allow agents to click, type and press keys" enabled in Agent Helper
-        settings. Prints a JSON object; exits 0 on success, 1 on failure.
-        """)
     }
 
     // MARK: - image (resize helper)
@@ -959,9 +1016,10 @@ enum CLI {
                                 [--x <pt> --y <pt> [--width <pt> --height <pt>]]
                                 [--timeout <seconds>] [--agent <name>]
           agenthelper human status --id <id> | cancel --id <id>
-          agenthelper control <action> [options]  Mac Control: windows, OCR, screenshots, input
+          agenthelper capture <action> [options]  Screen Capture: windows, screen_info, screenshots
+          agenthelper ocr <action> [options]      Vision OCR: screen, window, region text
           agenthelper image resize <input> [--tier ...] [--max-edge px] [--format jpeg|png] [--quality q] [--out path]
-          agenthelper mcp                       run the MCP server on stdio (ask_human + Mac Control tools)
+          agenthelper mcp                       run the MCP server on stdio (ask_human + screen/OCR/image tools)
           agenthelper mcp status|install|uninstall [--agent pi|--all] [--json]
           agenthelper doctor
           agenthelper version

@@ -5,8 +5,8 @@ import Foundation
 import HumanFeature
 import IntegrationKit
 import KeepAwakeFeature
-import MacControlFeature
 import PowerKit
+import ScreenFeature
 import ScreenKit
 import ToolKit
 
@@ -25,8 +25,10 @@ final class AppEnvironment {
     let humanWindowController: HumanHelpWindowController
     let humanTool: HumanHelpTool
     let agentsTool: AgentsTool
-    let macControlController: MacControlController
-    let macControlTool: MacControlTool
+    let captureController: ScreenToolController
+    let captureTool: CaptureTool
+    let ocrController: ScreenToolController
+    let ocrTool: OCRTool
     let registry: ToolRegistry
     let selection: ToolSelection
     let driver: IOPMAssertionDriver
@@ -80,20 +82,26 @@ final class AppEnvironment {
         let humanTool = HumanHelpTool(controller: humanController)
         self.humanTool = humanTool
 
-        // Mac Control: window/process inspection, screenshots and input.
-        let macControlDriver = SystemMacControl()
-        let macControlController = MacControlController(driver: macControlDriver, settings: settings)
-        self.macControlController = macControlController
-        let macControlTool = MacControlTool(controller: macControlController)
-        self.macControlTool = macControlTool
+        // Standalone Screen Capture and OCR tools share the ScreenKit driver.
+        let screenDriver = SystemScreenDriver()
+        let captureController = ScreenToolController(kind: .capture, driver: screenDriver)
+        self.captureController = captureController
+        let captureTool = CaptureTool(controller: captureController)
+        self.captureTool = captureTool
 
-        self.registry = ToolRegistry(tools: [keepAwakeTool, humanTool, agentsTool, macControlTool])
+        let ocrController = ScreenToolController(kind: .ocr, driver: screenDriver)
+        self.ocrController = ocrController
+        let ocrTool = OCRTool(controller: ocrController)
+        self.ocrTool = ocrTool
+
+        self.registry = ToolRegistry(tools: [keepAwakeTool, humanTool, agentsTool, captureTool, ocrTool])
         self.selection = ToolSelection(selectedToolID: keepAwakeTool.id)
         self.shellController = ShellController(launchAtLogin: LaunchAtLoginService())
 
         integration.registerHandler(toolID: keepAwakeTool.id, handler: keepAwakeTool)
         integration.registerHandler(toolID: humanTool.id, handler: humanTool)
-        integration.registerHandler(toolID: macControlTool.id, handler: macControlTool)
+        integration.registerHandler(toolID: captureTool.id, handler: captureTool)
+        integration.registerHandler(toolID: ocrTool.id, handler: ocrTool)
     }
 
     func start() {

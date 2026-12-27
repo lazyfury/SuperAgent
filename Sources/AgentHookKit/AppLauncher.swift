@@ -36,7 +36,11 @@ public enum AppLauncher {
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        process.arguments = ["-g", appURL.path, "--args", "--background"]
+        // `-n` always starts a fresh instance instead of sending a reopen event
+        // to an already-running app. The app's `--background` launch path exits
+        // quietly if another instance owns the socket, so a concurrent tool
+        // request can never pop the main window.
+        process.arguments = ["-n", "-g", appURL.path, "--args", "--background"]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         do {

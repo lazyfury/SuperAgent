@@ -9,8 +9,10 @@ public enum CLIPaths {
     public static let keepAwakeToolID = "keep-awake"
     /// Tool id for the human-help overlay (`agenthelper human …` / MCP).
     public static let humanToolID = "human"
-    /// Tool id for screen/window inspection, capture and input automation.
-    public static let macControlToolID = "mac-control"
+    /// Tool id for the standalone screen capture tool.
+    public static let captureToolID = "screen-capture"
+    /// Tool id for the standalone OCR tool.
+    public static let ocrToolID = "ocr"
     public static let mcpServerName = "agenthelper-human"
 
     /// Absolute path of the `keepawake` CLI to embed in hook configuration.

@@ -1,25 +1,31 @@
 import AppCore
 import Foundation
 
-/// CLI/MCP-side client for the `mac-control` tool. Sends one `op: control`
-/// request to the running Agent Helper app (launching it in the background if
-/// needed) so screenshots and UI actions run with the app's TCC permissions.
-public enum MacControlClient {
+/// CLI/MCP-side client for the standalone Screen Capture and OCR tools. Sends
+/// one `op: capture` or `op: ocr` request to the running Agent Helper app
+/// (launching it in the background if needed) so captures and Vision OCR run
+/// with the app's Screen Recording permission.
+public enum ScreenClient {
     /// Executes a request and waits for the app's response. OCR can take
     /// several seconds (especially the first `accurate` call while Vision loads
-    /// its model), so it gets a longer timeout than ordinary control calls.
+    /// its model), so it gets a longer timeout than ordinary calls.
     public static func perform(
-        _ request: MacControlRequest,
+        _ request: ScreenRequest,
         launchIfNeeded: Bool = true,
         timeoutMs: Int? = nil
-    ) -> MacControlResult {
-        let isOCR = request.action.hasPrefix("ocr_")
+    ) -> ScreenResult {
+        let normalizedAction = request.action.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let action = ScreenAction(rawValue: normalizedAction)
+        let isOCR = action?.isOCR ?? normalizedAction.hasPrefix("ocr_")
+        let isCaptureTool = action?.belongsToCaptureTool ?? !isOCR
+        let toolID = isOCR ? CLIPaths.ocrToolID : CLIPaths.captureToolID
+        let op = isCaptureTool ? "capture" : "ocr"
         let socketTimeout = timeoutMs ?? (isOCR ? 30_000 : 10_000)
         let overallDeadline: TimeInterval = isOCR ? 35 : 12
         let payload = IPCRequest(
-            op: "control",
-            tool: CLIPaths.macControlToolID,
-            macControl: request
+            op: op,
+            tool: toolID,
+            screen: request
         )
         let started = Date()
         var launched = false
@@ -31,22 +37,22 @@ public enum MacControlClient {
                 timeoutMs: min(socketTimeout, remaining)
             )
             if let response = sent.response {
-                if let result = response.macControl {
-                    if result.ok, request.action.hasPrefix("ocr_"), let data = result.data {
+                if let result = response.screen {
+                    if result.ok, isOCR, let data = result.data {
                         let cap = request.maxChars
                             ?? OCRResultCapper.defaultMaxChars
                         let capped = OCRResultCapper.capped(data, maxChars: cap)
-                        return MacControlResult(ok: true, data: capped)
+                        return ScreenResult(ok: true, data: capped)
                     }
                     return result
                 }
-                return MacControlResult.failure(response.error ?? "Mac Control returned no result")
+                return ScreenResult.failure(response.error ?? "Agent Helper returned no screen result")
             }
             if sent.connectedPath != nil {
-                // The request reached the app; never resend it (OCR/capture may
+                // The request reached the app; never resend it (capture/OCR may
                 // still be running) — just report the timeout clearly.
                 let seconds = Double(min(socketTimeout, remaining)) / 1000.0
-                return MacControlResult.failure(String(format: "Timed out waiting for Agent Helper after %.1fs.", seconds))
+                return ScreenResult.failure(String(format: "Timed out waiting for Agent Helper after %.1fs.", seconds))
             }
             if launchIfNeeded, !launched {
                 launched = true
@@ -54,6 +60,6 @@ public enum MacControlClient {
             }
             Thread.sleep(forTimeInterval: 0.2)
         }
-        return MacControlResult.failure("Agent Helper app is not reachable")
+        return ScreenResult.failure("Agent Helper app is not reachable")
     }
 }

@@ -10,6 +10,9 @@ public struct Settings: Equatable, Sendable {
     public var notifyOnAutoStop = true
     public var showCountdownInMenuBar = true
     public var hideMenuBarIcon = false
+    // Silent startup behavior
+    public var silentLaunchAtLogin = true
+    public var silentLaunchForToolRequests = true
     // Floating status panel (shell-level)
     public var floatingWidgetEnabled = true
     public var floatingPosition: FloatingPosition = .dockRight
@@ -22,8 +25,6 @@ public struct Settings: Equatable, Sendable {
     public var agentMaxLease: TimeInterval = 12 * 3600
     public var showAgentBadge = true
     public var keepAwakeOnSessionStart = false
-    // Mac Control (screen/window inspection and agent input)
-    public var macControlAllowInput = false
 
     public init() {}
 }
@@ -42,6 +43,8 @@ public final class SettingsStore {
         public static let notifyOnAutoStop = prefix + "notifyOnAutoStop"
         public static let showCountdownInMenuBar = prefix + "showCountdownInMenuBar"
         public static let hideMenuBarIcon = prefix + "hideMenuBarIcon"
+        public static let silentLaunchAtLogin = prefix + "silentLaunchAtLogin"
+        public static let silentLaunchForToolRequests = prefix + "silentLaunchForToolRequests"
         public static let floatingWidgetEnabled = prefix + "floatingWidgetEnabled"
         public static let floatingPosition = prefix + "floatingPosition"
         public static let floatingFreeX = prefix + "floatingFreeX"
@@ -52,7 +55,6 @@ public final class SettingsStore {
         public static let agentMaxLease = prefix + "agentMaxLease"
         public static let showAgentBadge = prefix + "showAgentBadge"
         public static let keepAwakeOnSessionStart = prefix + "keepAwakeOnSessionStart"
-        public static let macControlAllowInput = prefix + "macControlAllowInput"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -143,9 +145,14 @@ public final class SettingsStore {
         didSet { defaults.set(keepAwakeOnSessionStart, forKey: Keys.keepAwakeOnSessionStart) }
     }
 
-    /// Lets agents synthesize clicks/key presses and activate UI controls.
-    public var macControlAllowInput: Bool {
-        didSet { defaults.set(macControlAllowInput, forKey: Keys.macControlAllowInput) }
+    /// When launching at login, stay in the menu bar without showing the main window.
+    public var silentLaunchAtLogin: Bool {
+        didSet { defaults.set(silentLaunchAtLogin, forKey: Keys.silentLaunchAtLogin) }
+    }
+
+    /// When CLI/MCP/hook requests launch the app in the background, don't show the main window.
+    public var silentLaunchForToolRequests: Bool {
+        didSet { defaults.set(silentLaunchForToolRequests, forKey: Keys.silentLaunchForToolRequests) }
     }
 
     public init(defaults: UserDefaults = .standard) {
@@ -164,6 +171,8 @@ public final class SettingsStore {
         self.notifyOnAutoStop = defaults.object(forKey: Keys.notifyOnAutoStop) as? Bool ?? true
         self.showCountdownInMenuBar = defaults.object(forKey: Keys.showCountdownInMenuBar) as? Bool ?? true
         self.hideMenuBarIcon = defaults.object(forKey: Keys.hideMenuBarIcon) as? Bool ?? false
+        self.silentLaunchAtLogin = defaults.object(forKey: Keys.silentLaunchAtLogin) as? Bool ?? true
+        self.silentLaunchForToolRequests = defaults.object(forKey: Keys.silentLaunchForToolRequests) as? Bool ?? true
         self.floatingWidgetEnabled = defaults.object(forKey: Keys.floatingWidgetEnabled) as? Bool ?? true
         self.floatingPosition = (defaults.string(forKey: Keys.floatingPosition))
             .flatMap(FloatingPosition.init(rawValue:)) ?? .dockRight
@@ -177,7 +186,6 @@ public final class SettingsStore {
         self.agentMaxLease = defaults.object(forKey: Keys.agentMaxLease) as? TimeInterval ?? 12 * 3600
         self.showAgentBadge = defaults.object(forKey: Keys.showAgentBadge) as? Bool ?? true
         self.keepAwakeOnSessionStart = defaults.object(forKey: Keys.keepAwakeOnSessionStart) as? Bool ?? false
-        self.macControlAllowInput = defaults.object(forKey: Keys.macControlAllowInput) as? Bool ?? false
     }
 
     /// Copies KeepAwake ≤ 1.x preferences (old bundle id) into the new domain on
@@ -189,10 +197,10 @@ public final class SettingsStore {
         let allKeys = [
             Keys.defaultMode, Keys.defaultDuration, Keys.batteryGuardEnabled,
             Keys.batteryGuardThreshold, Keys.notifyOnAutoStop, Keys.showCountdownInMenuBar,
-            Keys.hideMenuBarIcon, Keys.floatingWidgetEnabled, Keys.floatingPosition,
+            Keys.hideMenuBarIcon, Keys.silentLaunchAtLogin, Keys.silentLaunchForToolRequests,
+            Keys.floatingWidgetEnabled, Keys.floatingPosition,
             Keys.floatingFreeX, Keys.floatingFreeY, Keys.agentsEnabled, Keys.agentMode,
             Keys.agentIdleTTL, Keys.agentMaxLease, Keys.showAgentBadge, Keys.keepAwakeOnSessionStart,
-            Keys.macControlAllowInput,
         ]
         // Only migrate into an empty new domain; checking a single key (e.g.
         // defaultMode, which is rarely written) would re-run the migration and
@@ -216,6 +224,8 @@ public final class SettingsStore {
         s.notifyOnAutoStop = notifyOnAutoStop
         s.showCountdownInMenuBar = showCountdownInMenuBar
         s.hideMenuBarIcon = hideMenuBarIcon
+        s.silentLaunchAtLogin = silentLaunchAtLogin
+        s.silentLaunchForToolRequests = silentLaunchForToolRequests
         s.floatingWidgetEnabled = floatingWidgetEnabled
         s.floatingPosition = floatingPosition
         s.floatingFreeX = floatingFreeX
@@ -226,7 +236,6 @@ public final class SettingsStore {
         s.agentMaxLease = agentMaxLease
         s.showAgentBadge = showAgentBadge
         s.keepAwakeOnSessionStart = keepAwakeOnSessionStart
-        s.macControlAllowInput = macControlAllowInput
         return s
     }
 }

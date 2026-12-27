@@ -13,10 +13,10 @@ struct OCRTextLine: Sendable {
     let normalizedRect: CGRect
 }
 
-extension SystemMacControl {
+extension SystemScreenDriver {
     // MARK: - Text recognition (macOS Vision)
 
-    func ocrScreen(_ request: MacControlRequest) -> MacControlResult {
+    func ocrScreen(_ request: ScreenRequest) -> ScreenResult {
         _ = NSApplication.shared
         let descriptors = screenDescriptors()
         guard !descriptors.isEmpty else {
@@ -54,7 +54,7 @@ extension SystemMacControl {
         }
     }
 
-    func ocrWindow(_ request: MacControlRequest) -> MacControlResult {
+    func ocrWindow(_ request: ScreenRequest) -> ScreenResult {
         _ = NSApplication.shared
         guard let windowID = request.windowID else {
             return .failure("'window_id' is required for ocr_window.")
@@ -64,7 +64,7 @@ extension SystemMacControl {
         }
         if AXIsProcessTrusted(), let axWindow = axWindow(for: record),
            axBool(axWindow, kAXMinimizedAttribute) == true {
-            return .failure("Window \(windowID) is minimized. Restore it first (minimize_window with minimized=false), then capture again.")
+            return .failure("Window \(windowID) is minimized. Restore it first, then try again.")
         }
         let descriptors = screenDescriptors()
         let center = CGPoint(x: record.bounds.midX, y: record.bounds.midY)
@@ -93,7 +93,7 @@ extension SystemMacControl {
         }
     }
 
-    func ocrRegion(_ request: MacControlRequest) -> MacControlResult {
+    func ocrRegion(_ request: ScreenRequest) -> ScreenResult {
         _ = NSApplication.shared
         guard let x = request.x, let y = request.y,
               let width = request.width, let height = request.height,
@@ -103,7 +103,7 @@ extension SystemMacControl {
         let region = CGRect(x: x, y: y, width: width, height: height)
         let descriptors = screenDescriptors()
         let candidates = descriptors.map { descriptor in
-            (descriptor, MacScreenGeometry.intersectionArea(region, descriptor.topLeftFrame))
+            (descriptor, ScreenGeometry.intersectionArea(region, descriptor.topLeftFrame))
         }
         guard let best = candidates.max(by: { $0.1 < $1.1 }), best.1 > 0 else {
             return .failure("Region \(Int(x)),\(Int(y)) \(Int(width))x\(Int(height)) is outside all displays.")
@@ -161,7 +161,7 @@ extension SystemMacControl {
                     window = content.windows.first(where: { $0.windowID == windowID })
                 }
                 guard let window else {
-                    throw MacControlDriverError("Window \(windowID) is not available for capture (it may be minimized or not capturable).")
+                    throw ScreenDriverError("Window \(windowID) is not available for capture (it may be minimized or not capturable).")
                 }
                 let filter = SCContentFilter(desktopIndependentWindow: window)
                 let config = SCStreamConfiguration()
@@ -175,7 +175,7 @@ extension SystemMacControl {
 
             guard let scDisplay = content.displays.first(where: { $0.displayID == (displayID ?? CGMainDisplayID()) })
                 ?? content.displays.first else {
-                throw MacControlDriverError("Display \(displayID ?? CGMainDisplayID()) is not available for capture.")
+                throw ScreenDriverError("Display \(displayID ?? CGMainDisplayID()) is not available for capture.")
             }
             let filter = SCContentFilter(display: scDisplay, excludingWindows: [])
             let config = SCStreamConfiguration()
@@ -199,7 +199,7 @@ extension SystemMacControl {
         do {
             try handler.perform([request])
         } catch {
-            throw MacControlDriverError("Vision OCR failed: \(error.localizedDescription)")
+            throw ScreenDriverError("Vision OCR failed: \(error.localizedDescription)")
         }
         let observations = request.results ?? []
         var lines: [OCRTextLine] = []
@@ -228,7 +228,7 @@ extension SystemMacControl {
         level: String,
         boxes: Bool,
         extras: [(String, JSONValue?)]
-    ) -> MacControlResult {
+    ) -> ScreenResult {
         let text = lines.map(\.text).joined(separator: "\n")
         var pairs: [(String, JSONValue?)] = [
             ("text", .string(text)),

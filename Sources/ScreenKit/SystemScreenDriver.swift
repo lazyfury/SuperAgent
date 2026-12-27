@@ -39,11 +39,11 @@ final class SyncResultBox<T: Sendable>: @unchecked Sendable {
     func get() -> Result<T, Error> {
         lock.lock()
         defer { lock.unlock() }
-        return result ?? .failure(MacControlDriverError("Operation did not complete"))
+        return result ?? .failure(ScreenDriverError("Operation did not complete"))
     }
 }
 
-struct MacControlDriverError: Error, LocalizedError {
+struct ScreenDriverError: Error, LocalizedError {
     let message: String
 
     init(_ message: String) {
@@ -73,9 +73,9 @@ func runSyncCapture<T: Sendable>(_ operation: @escaping @Sendable () async throw
     }
 }
 
-/// ScreenCaptureKit + AppKit implementation of the Mac Control tool.
+/// ScreenCaptureKit + AppKit implementation of the Screen Capture / OCR tools.
 @MainActor
-public final class SystemMacControl: MacControlling {
+public final class SystemScreenDriver: ScreenControlling {
     let capturesDirectory: URL
     let fileManager: FileManager
     let contentCache = ShareableContentCache()
@@ -85,72 +85,48 @@ public final class SystemMacControl: MacControlling {
         if let capturesDirectory {
             self.capturesDirectory = capturesDirectory
         } else {
-            self.capturesDirectory = MacControlPaths.capturesDirectory(fileManager: fileManager)
+            self.capturesDirectory = ScreenPaths.capturesDirectory(fileManager: fileManager)
         }
     }
 
     // MARK: - Permissions
 
-    public func permissions() -> MacPermissionStatus {
-        MacPermissionStatus(
-            screenRecording: CGPreflightScreenCaptureAccess(),
-            accessibility: AXIsProcessTrusted(),
-            postEvents: CGPreflightPostEventAccess()
-        )
+    public func permissions() -> ScreenPermissionStatus {
+        ScreenPermissionStatus(screenRecording: CGPreflightScreenCaptureAccess())
     }
 
-    public func requestPermission(_ kind: MacPermissionKind) {
+    public func requestPermission(_ kind: ScreenPermissionKind) {
         switch kind {
         case .screenRecording:
             _ = CGRequestScreenCaptureAccess()
-        case .accessibility:
-            _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-        case .postEvents:
-            _ = CGRequestPostEventAccess()
         }
     }
 
-    public func openPermissionSettings(_ kind: MacPermissionKind) {
-        let anchor: String
+    public func openPermissionSettings(_ kind: ScreenPermissionKind) {
         switch kind {
         case .screenRecording:
-            anchor = "Privacy_ScreenCapture"
-        case .accessibility, .postEvents:
-            anchor = "Privacy_Accessibility"
+            guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") else { return }
+            NSWorkspace.shared.open(url)
         }
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") else { return }
-        NSWorkspace.shared.open(url)
     }
 
     // MARK: - Dispatch
 
-    public func perform(_ request: MacControlRequest) -> MacControlResult {
-        guard let action = MacControlAction(rawValue: request.action) else {
+    public func perform(_ request: ScreenRequest) -> ScreenResult {
+        guard let action = ScreenAction(rawValue: request.action) else {
             return .failure("Unknown action '\(request.action)'.")
         }
-        if action.requiresScreenCapture, !CGPreflightScreenCaptureAccess() {
-            return .failure("Screen Recording permission is required. Grant it in Agent Helper → Settings → Mac Control (or System Settings → Privacy & Security → Screen Recording).")
-        }
-        if action.requiresAccessibility, !AXIsProcessTrusted() {
-            return .failure("Accessibility permission is required. Grant it in Agent Helper → Settings → Mac Control (or System Settings → Privacy & Security → Accessibility).")
-        }
-        if [.click, .typeText, .pressKey].contains(action), !CGPreflightPostEventAccess() {
-            return .failure("Input Monitoring / Accessibility permission is required to send mouse and keyboard events.")
+        if action.requiresScreenRecording, !CGPreflightScreenCaptureAccess() {
+            return .failure("Screen Recording permission is required. Grant it in Agent Helper → Settings → Screen Capture/OCR (or System Settings → Privacy & Security → Screen Recording).")
         }
 
         switch action {
         case .permissions:
             return .success(permissions().json)
-        case .listApps:
-            return listApps(request)
-        case .listProcesses:
-            return listProcesses(request)
         case .listWindows:
             return listWindows(request)
         case .screenInfo:
             return screenInfo()
-        case .uiElements:
-            return uiElements(request)
         case .captureScreen:
             return captureScreen(request)
         case .captureWindow:
@@ -163,20 +139,6 @@ public final class SystemMacControl: MacControlling {
             return ocrWindow(request)
         case .ocrRegion:
             return ocrRegion(request)
-        case .focusWindow:
-            return focusWindow(request)
-        case .moveResizeWindow:
-            return moveResizeWindow(request)
-        case .minimizeWindow:
-            return minimizeWindow(request)
-        case .axPress:
-            return axPress(request)
-        case .click:
-            return click(request)
-        case .typeText:
-            return typeText(request)
-        case .pressKey:
-            return pressKey(request)
         }
     }
 }

@@ -135,46 +135,78 @@ struct AgentIntegrationServiceTests {
         #expect(response.error != nil)
     }
 
-    @Test func controlRequestsRouteToMacControlHandler() {
+    @Test func captureRequestsRouteToCaptureHandler() {
         let stack = TestStack()
-        let controlHandler = RecordingHandler(
+        let captureHandler = RecordingHandler(
             response: IPCResponse(
                 ok: true,
                 version: AppInfo.version,
-                macControl: .success(.object(["count": .number(3)]))
+                screen: .success(.object(["count": .number(3)]))
             )
         )
-        stack.service.registerHandler(toolID: "mac-control", handler: controlHandler)
+        stack.service.registerHandler(toolID: "screen-capture", handler: captureHandler)
         let request = IPCRequest(
-            op: "control",
-            tool: "mac-control",
-            macControl: MacControlRequest(action: "list_windows")
+            op: "capture",
+            tool: "screen-capture",
+            screen: ScreenRequest(action: "list_windows")
         )
         let response = stack.service.handle(request)
         #expect(response.ok)
-        #expect(response.macControl?.ok == true)
-        #expect(response.macControl?.data?.objectValue?["count"]?.numberValue == 3)
-        #expect(controlHandler.requests == [request])
+        #expect(response.screen?.ok == true)
+        #expect(response.screen?.data?.objectValue?["count"]?.numberValue == 3)
+        #expect(captureHandler.requests == [request])
 
-        // Missing tool id defaults to the Mac Control tool for `op == "control"`.
+        // Missing tool id defaults to the Screen Capture tool for `op == "capture"`.
         let defaultTool = IPCRequest(
-            op: "control",
-            macControl: MacControlRequest(action: "permissions")
+            op: "capture",
+            screen: ScreenRequest(action: "permissions")
         )
         let routed = stack.service.handle(defaultTool)
         #expect(routed.ok)
-        #expect(controlHandler.requests.count == 2)
-        #expect(controlHandler.requests.last == defaultTool)
+        #expect(captureHandler.requests.count == 2)
+        #expect(captureHandler.requests.last == defaultTool)
     }
 
-    @Test func controlRequestWithoutHandlerFails() {
-        let stack = TestStack(registerHandler: false)
-        let response = stack.service.handle(IPCRequest(
-            op: "control", macControl: MacControlRequest(action: "list_windows")
-        ))
-        #expect(!response.ok)
-        #expect(response.error != nil)
+    @Test func ocrRequestsRouteToOCRHandler() {
+        let stack = TestStack()
+        let ocrHandler = RecordingHandler(
+            response: IPCResponse(
+                ok: true,
+                version: AppInfo.version,
+                screen: .success(.object(["text": .string("hello")]))
+            )
+        )
+        stack.service.registerHandler(toolID: "ocr", handler: ocrHandler)
+        let request = IPCRequest(
+            op: "ocr",
+            screen: ScreenRequest(action: "ocr_screen")
+        )
+        let response = stack.service.handle(request)
+        #expect(response.ok)
+        #expect(response.screen?.data?.objectValue?["text"]?.stringValue == "hello")
+        #expect(ocrHandler.requests.count == 1)
+        #expect(ocrHandler.requests.first?.tool == nil)
     }
+
+    @Test func screenRequestWithoutHandlerFails() {
+        let stack = TestStack(registerHandler: false)
+        let capture = stack.service.handle(IPCRequest(
+            op: "capture", screen: ScreenRequest(action: "list_windows")
+        ))
+        #expect(!capture.ok)
+        #expect(capture.error != nil)
+        let ocr = stack.service.handle(IPCRequest(
+            op: "ocr", screen: ScreenRequest(action: "ocr_screen")
+        ))
+        #expect(!ocr.ok)
+        #expect(ocr.error != nil)
+        // Browser / input control ops were removed.
+        let removedBrowser = stack.service.handle(IPCRequest(op: "browser"))
+        #expect(!removedBrowser.ok)
+        let removedControl = stack.service.handle(IPCRequest(op: "control"))
+        #expect(!removedControl.ok)
+    }
+
 }
 
 @MainActor
