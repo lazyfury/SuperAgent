@@ -14,8 +14,24 @@ enum MCPServer {
         let writeLock = NSLock()
         let dispatcher = MCPConcurrentDispatcher(handler: handler) { data in
             writeLock.lock()
-            FileHandle.standardOutput.write(data)
-            writeLock.unlock()
+            defer { writeLock.unlock() }
+            // Use POSIX write instead of FileHandle.write: the host may close
+            // the pipe while a late/cancelled response is being written, and
+            // NSFileHandle raises an uncatchable ObjC exception on EPIPE.
+            data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+                guard let base = raw.baseAddress else { return }
+                var offset = 0
+                while offset < raw.count {
+                    let written = write(STDOUT_FILENO, base.advanced(by: offset), raw.count - offset)
+                    if written > 0 {
+                        offset += written
+                    } else if written < 0 && errno == EINTR {
+                        continue
+                    } else {
+                        break
+                    }
+                }
+            }
         }
         while let line = readLine(strippingNewline: true) {
             if line.isEmpty { continue }
