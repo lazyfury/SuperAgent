@@ -24,8 +24,6 @@ enum CLI {
             return openURL("superagent://settings")
         case "menubar":
             return runMenubar(args)
-        case "floating":
-            return runFloating(args)
         case "human":
             return runHuman(args)
         case "capture":
@@ -865,53 +863,6 @@ enum CLI {
         """)
     }
 
-    // MARK: - floating
-
-    private static func runFloating(_ args: [String]) -> Int32 {
-        let action = (args.first ?? "status").lowercased()
-        switch action {
-        case "show", "on":
-            return openURL("superagent://floating?show=1")
-        case "hide", "off":
-            return openURL("superagent://floating?show=0")
-        case "position":
-            let position = args.count > 1 ? args[1] : ""
-            guard FloatingPosition(rawValue: position) != nil else {
-                FileHandle.standardError.write(Data("Usage: superagent floating position left|right|dockLeft|dockRight|free\n".utf8))
-                return 2
-            }
-            return openURL("superagent://floating?position=\(position)")
-        case "status":
-            let enabled = readBoolDefault(key: SettingsStore.Keys.floatingWidgetEnabled) ?? true
-            let position = readStringDefault(key: SettingsStore.Keys.floatingPosition)
-                ?? FloatingPosition.dockRight.rawValue
-            print("\(enabled ? "visible" : "hidden") \(position)")
-            return 0
-        default:
-            FileHandle.standardError.write(Data("Usage: superagent floating show|hide|status|position <left|right|dockLeft|dockRight|free>\n".utf8))
-            return 2
-        }
-    }
-
-    private static func readStringDefault(key: String) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
-        process.arguments = ["read", AppInfo.bundleIdentifier, key]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-            process.waitUntilExit()
-        } catch {
-            return nil
-        }
-        guard process.terminationStatus == 0 else { return nil }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let raw = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return raw.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
-    }
-
     // MARK: - Helpers
 
     private static func parseFlags(_ args: [String]) -> [String: String] {
@@ -1010,8 +961,6 @@ enum CLI {
           superagent main                      open the main window
           superagent settings                  open the Settings window
           superagent menubar show|hide|status  show/hide the menu bar icon (or print its state)
-          superagent floating show|hide|status  show/hide the floating status panel (or print its state)
-          superagent floating position <left|right|dockLeft|dockRight|free>
           superagent human ask --message <text> [--title <text>] [--steps "a;b"]
                                 [--x <pt> --y <pt> [--width <pt> --height <pt>]]
                                 [--timeout <seconds>] [--agent <name>]

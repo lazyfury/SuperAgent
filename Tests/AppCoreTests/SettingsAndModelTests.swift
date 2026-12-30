@@ -24,10 +24,6 @@ struct SettingsStoreTests {
         #expect(store.hideMenuBarIcon == false)
         #expect(store.silentLaunchAtLogin == true)
         #expect(store.silentLaunchForToolRequests == true)
-        #expect(store.floatingWidgetEnabled == true)
-        #expect(store.floatingPosition == .dockRight)
-        #expect(store.floatingFreeX == 0)
-        #expect(store.floatingFreeY == 0)
         #expect(store.agentsEnabled == true)
         #expect(store.agentMode == .screenOn)
         #expect(store.agentIdleTTL == 1800)
@@ -50,10 +46,6 @@ struct SettingsStoreTests {
         first.hideMenuBarIcon = true
         first.silentLaunchAtLogin = false
         first.silentLaunchForToolRequests = false
-        first.floatingWidgetEnabled = false
-        first.floatingPosition = .left
-        first.floatingFreeX = 42
-        first.floatingFreeY = 99
         first.agentsEnabled = false
         first.agentMode = .systemOnly
         first.agentIdleTTL = 900
@@ -71,10 +63,6 @@ struct SettingsStoreTests {
         #expect(second.hideMenuBarIcon == true)
         #expect(second.silentLaunchAtLogin == false)
         #expect(second.silentLaunchForToolRequests == false)
-        #expect(second.floatingWidgetEnabled == false)
-        #expect(second.floatingPosition == .left)
-        #expect(second.floatingFreeX == 42)
-        #expect(second.floatingFreeY == 99)
         #expect(second.agentsEnabled == false)
         #expect(second.agentMode == .systemOnly)
         #expect(second.agentIdleTTL == 900)
@@ -121,12 +109,10 @@ struct SettingsStoreTests {
         defaults.set("bogus", forKey: SettingsStore.Keys.defaultMode)
         defaults.set("bogus", forKey: SettingsStore.Keys.agentMode)
         defaults.set(0, forKey: SettingsStore.Keys.defaultDuration)
-        defaults.set("bogus", forKey: SettingsStore.Keys.floatingPosition)
         let store = SettingsStore(defaults: defaults)
         #expect(store.defaultMode == .screenOn)
         #expect(store.agentMode == .screenOn)
         #expect(store.defaultDuration == .indefinite)
-        #expect(store.floatingPosition == .dockRight)
     }
 
     @Test func numericSettingsAreClamped() {

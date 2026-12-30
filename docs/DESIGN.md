@@ -31,16 +31,10 @@
 
 - **Popover**：外壳头部（图标 + Super Agent + 设置/退出）→ 工具切换条（>1 个工具时：保持唤醒 / Agent 集成，图标+名称胶囊按钮）→ 当前工具固定尺寸面板（Keep Awake 去掉自己的头部；Agents 面板为集成列表 + Hook 通道状态）。`popoverSize` 由 `ShellLayout` 按 `popoverSize(for:toolCount:)` 计算；切换工具时同步 `NSPopover.contentSize` 保持顶部对齐。
 - **主窗口**：改为 760×600 侧边栏布局 — 左侧 App 标识、工具列表（图标/名称/一行状态/活跃圆点）、底部设置…与退出 Super Agent；右侧为选中工具详情（Keep Awake：状态卡+AI Agent 自动保持卡+工作原理；Agent 集成：Agent 列表含安装/重装/卸载+刷新、Hook 通道卡、工作原理）。
-- **设置窗口**：侧边栏布局 — 通用（登录启动、开机时静默启动、运行工具时静默启动、隐藏菜单栏图标）/ 状态悬浮窗 / 保持唤醒 / Agent 集成 / 关于；Keep Awake 的 AI Agent 开关与 TTL 等设置保留在 Keep Awake 页。
+- **设置窗口**：侧边栏布局 — 通用（登录启动、开机时静默启动、运行工具时静默启动、隐藏菜单栏图标）/ 保持唤醒 / Agent 集成 / 关于；Keep Awake 的 AI Agent 开关与 TTL 等设置保留在 Keep Awake 页。
 - **菜单栏**：图标改为 `wrench.and.screwdriver(.fill)`（活跃时填充）；标题取各工具 `menuBarTitle` 第一个非空值（Keep Awake 的倒计时或 `AI` 徽标）；右键菜单新增「打开主窗口」。
 - **窗口定位**：`WindowPlacement.restoreOrCenter` 在内容视图布局/尺寸确定后再居中或恢复并钳制到屏幕可见区域（修复 NSHostingController 尚未布局时居中导致窗口偏出屏幕右缘的问题）。
-- **状态悬浮窗**（`AppCore.FloatingPosition/FloatingWidgetLayout` 纯布局 + `SuperAgentApp.FloatingStatusController`/`FloatingStatusView`）：`NSPanel`（borderless、non-activating、`.floating` level、跨 Space、不抢焦点）在桌面显示 **Dock 风格外容器 + 圆形图标瓦片**，无文字。
-  - 外层为 Dock 风格的磨砂玻璃容器：`RoundedRectangle(cornerRadius: 20)` + `.ultraThinMaterial`、上下高光渐变、亮边描边与内描边；内边距水平/垂直各 8pt，瓦片间距 6pt。面板高度 64pt，宽度 = 瓦片数×48 + (瓦片数−1)×6 + 16（1 瓦片 64pt、2 瓦片 118pt、3 瓦片 172pt）。
-  - 瓦片为 **48×48pt 圆形**（与 Dock 应用图标等大，圆形渐变底 + 左上高光 + 细描边、白色 logo、右下角 11pt 状态点）：每个活跃 AI Agent 一个瓦片（`coordinator.leases` 按 agent 聚合：pi=π 橙、codex=`</>` 深灰、opencode=`{}` 青绿、claude-code=`*` 砖橙；绿点=工作中）；手动 Keep Awake 会话追加杯子瓦片（蓝底、绿点）；空闲时为 Super Agent 扳手瓦片（灰点）；`batteryPaused` / `suppression` 时为 Super Agent 瓦片（橙点）。悬停 tooltip 给出工具/Agent 名称、会话数或剩余时间；点击瓦片选中 Keep Awake 并打开主窗口。
-  - 位置：`left` / `right` → 面板贴屏幕左/右缘（12pt 边距），垂直居中（`visibleFrame.midY`）；`dockLeft` / `dockRight` → 面板垂直居中于 Dock 预留条（`visibleFrame.minY - screenFrame.minY`，预留条高度 ≥ 面板高度时居中，否则退回底部角落）；`free` → 自由坐标（越界钳制，拖动结束后保存）。面板尺寸随瓦片数变化（由 0.4s 定时器检测状态签名变化后重排）；`NSApplication.didChangeScreenParametersNotification` 触发重算。Dock 图标区无免权限公开 API（CGWindowList 中 Dock 为全屏层），64pt 高的面板在 1280pt 屏约 190pt 的右侧空白区内仍可容纳 1–3 个瓦片。
-  - 吸附：`isMovableByWindowBackground` 拖动，`windowDidMove` + 0.25s 防抖后由 `FloatingWidgetLayout.snapTarget` 判定：底部区域（高 max(84, dock高度+24)）左/右 12% 外 → dockLeft/dockRight；左右边缘 30pt → left/right；否则 free 并保存坐标。切换 snapped→free / free 状态变化时保持当前坐标。
-  - 入口：设置 → 状态悬浮窗（显隐/位置 Picker）、菜单栏右键复选「显示状态悬浮窗」、`superagent floating show|hide|status|position …`、`superagent://floating?show=&position=`。
-- **深链**：`superagent://main|settings|floating|icon?show=0/1|hook?...|tool?id=<tool-id>`（`keepawake://` 仍兼容），CLI `superagent main|settings|menubar|floating|doctor`。
+- **深链**：`superagent://main|settings|icon?show=0/1|hook?...|tool?id=<tool-id>`（`keepawake://` 仍兼容），CLI `superagent main|settings|menubar|doctor`。
 - **新增工具方式**：实现 `HelperTool`（需要 hook 事件再实现 `AgentHookHandling`）→ 在 `AppEnvironment` 构造并加入 `ToolRegistry` + `registerHandler`；外壳 UI 自动列出，无需改 shell。
 - **Human Help（“人类 MCP 工具”）**：`superagent mcp` 提供 stdio MCP server（JSON-RPC 2.0，暴露 `ask_human`、Screen Capture/OCR 工具与本地 `image_resize`，共 11 个工具）；`ask_human` 参数：`message`（必填）、`title`、`steps[]`、`x/y/width/height`（主显示器左上原点、单位点，点或矩形锚点）、`timeout_seconds`（默认 900，3–7200）。MCP handler 在 `AgentHookKit.MCPProtocol`，通过 `HumanHelpClient` 以 `op: human`（`action: request/status/cancel`）走本地 socket；App 侧 `HumanHelpController` 生成 ticket、排队、超时与历史；`HumanHelpWindowController` 用两个不抢焦点的 borderless `NSPanel`（卡片 + 点击穿透高亮圈）定位：卡片优先在目标下方，放不下则上方，最后钳制到 `visibleFrame`；人类点击完成/取消后写回状态与可选备注，CLI/MCP 轮询到终态并返回 JSON。pi 的 MCP 配置由 `superagent mcp install --agent pi` 写入 `~/.pi/agent/mcp.json`（`exposure: direct`、`timeout: 1800`），其他 Agent 手动注册 stdio 命令。
 

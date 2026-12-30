@@ -30,9 +30,8 @@
 
 - 菜单栏常驻（无 Dock 图标）：左键 Popover（带工具切换），右键菜单；可在设置/右键菜单/主窗口里**隐藏菜单栏图标**（App 继续后台运行，用 `superagent settings` 或 `superagent://settings` 恢复）
 - **主窗口**：双击 App 图标（Dock/Finder/Launchpad）或 `superagent main` 打开 — 左侧工具列表（工具名 + 运行状态 + 活跃圆点），右侧工具详情
-- **状态悬浮窗**：桌面常驻的 **圆形 48pt 图标**（与 Dock 应用图标等大，无文字）装在 **Dock 风格的磨砂玻璃外容器**里（圆角 20pt、内边距 8pt、顶部高光+描边+阴影；2 个瓦片时整体 118×64pt）——AI Agent 工作时每个 Agent 一个圆形瓦片（pi 显示 π、Codex `</>`、OpenCode `{}`、Claude `✳`，右下角绿点=工作中），手动保持唤醒显示杯子瓦片+绿点，空闲显示 Super Agent 图标+灰点，电量/会话暂停显示橙点；多瓦片横向排列。支持吸附屏幕左/右侧、停靠 Dock 左右空白处、自由拖动并自动吸附；点击瓦片打开主窗口。设置 → 状态悬浮窗、菜单栏右键复选、`superagent floating …` 控制显隐与位置
 - **单实例与静默启动**：重复启动不会出现第二个实例/第二个菜单栏图标，会唤起已有实例的主窗口（但静默的工具拉起不会唤起窗口）；登录项启动、URL 启动与 CLI/MCP/Hook 自动拉起（`--background`）默认不弹出主窗口，可在 设置 → 通用 里用「开机时静默启动」「运行工具时静默启动」分别开关
-- **设置窗口**：侧边栏布局 — 通用（登录启动、开机时静默启动、运行工具时静默启动、隐藏菜单栏图标）/ 状态悬浮窗（显隐、位置）/ 保持唤醒 / Agent 集成 / 关于
+- **设置窗口**：侧边栏布局 — 通用（登录启动、开机时静默启动、运行工具时静默启动、隐藏菜单栏图标）/ 保持唤醒 / Agent 集成 / 关于
 - **Keep Awake**：屏幕常亮 / 仅后台运行两种模式；无限 / 15m / 30m / 1h / 2h / 自定义时长；倒计时显示在菜单栏；电量保护（默认 20%，接电/回血自动恢复）；自动停止通知
 - **Human Help（人工协助 · MCP）**：AI Agent 在需要人点击测试/确认时调用 MCP 工具 `ask_human`（或 CLI `superagent human ask`），传入具体指令、可选步骤列表和屏幕坐标；App 在目标位置旁弹出不抢焦点的悬浮引导卡片（标题、来自哪个 Agent、指令、编号步骤、可选备注输入框、完成/取消按钮），同时在目标点/区域画出脉冲高亮圈；等待人类确认后把 `completed / cancelled / timedOut` 与备注返回给 Agent；多个请求排队，主窗口可查看当前请求与历史
 - **Agent 集成**：Codex CLI / pi / OpenCode v2 已真机验证（Claude Code 适配器已写、本机未安装）；AI Agent 工作时自动保持唤醒，结束/崩溃/等待输入自动释放
@@ -196,8 +195,6 @@ superagent ping
 superagent main                          # 打开主窗口（已运行则唤起已有实例）
 superagent settings                      # 打开设置窗口（隐藏图标后的恢复入口）
 superagent menubar show|hide|status      # 显示/隐藏菜单栏图标，或查询状态
-superagent floating show|hide|status     # 显示/隐藏状态悬浮窗，或查询状态
-superagent floating position <left|right|dockLeft|dockRight|free>
 superagent human ask --message <text> [--title <text>] [--steps "a;b"]
                        [--x <pt> --y <pt> [--width <pt> --height <pt>]] [--timeout <seconds>]
 superagent human status --id <id> | cancel --id <id>
@@ -230,7 +227,7 @@ superagent version
 
 ```
 Sources/
-├── AppCore/            领域层：AppInfo、L10n、Keep Awake 模型/AwakeCoordinator/AgentLeaseStore、HumanHelp 模型、SettingsStore、FloatingWidget 布局、ImageTranscoder 图片缩放/编码工具、协议
+├── AppCore/            领域层：AppInfo、L10n、Keep Awake 模型/AwakeCoordinator/AgentLeaseStore、HumanHelp 模型、SettingsStore、ImageTranscoder 图片缩放/编码工具、协议
 ├── ToolKit/            外壳协议：HelperTool、ToolRegistry、ToolSelection、ToolStatusSummary
 ├── PowerKit/           IOPMAssertionDriver、PowerSourceMonitor、LaunchAtLoginService、NotificationService
 ├── ScreenKit/          SystemScreenDriver、窗口/屏幕枚举、ScreenCaptureKit 截图（分档 JPEG/缓存）、Vision OCR
@@ -244,7 +241,7 @@ Sources/
 ├── AgentsFeature/      AgentsTool、AgentIntegrationsController、AgentsPopoverView、AgentsMainView
 ├── SuperAgentCLI/     可执行目标 superagent（main.swift、CLI.swift、MCPServer.swift）
 └── SuperAgentApp/     AppKit 入口、AppDelegate、AppEnvironment（组合根）、ShellController、ShellViews、
-                        StatusItemController、FloatingStatusController、MainWindowController、
+                        StatusItemController、MainWindowController、
                         SettingsWindowController、WindowPlacement
 Tests/                  AppCoreTests / AgentHookKitTests / IntegrationKitTests / KeepAwakeFeatureTests / HumanFeatureTests / ScreenFeatureTests
 App/                    Info.plist、zh-Hans.lproj/Localizable.strings
@@ -261,7 +258,6 @@ docs/                   DESIGN.md、AGENT-HOOKS.md、open-source-tools.md
 - Codex 新 hook 需用户在 TUI 中 Trust；Claude Code 适配器未真机验证；OpenCode 插件依赖 v2.6.7 的 server 事件名（升级 OpenCode 后如事件改名需适配）；通知在 ad-hoc 签名下若未授权会静默丢弃。
 - 登录项启动不弹主窗口依赖 `keyAELaunchedAsLogInItem` Apple Event 标志（标准机制，但未做真实注销登录测试）。
 - 隐藏菜单栏图标后没有托盘入口：恢复请用 `superagent menubar show`、`open superagent://settings` 或运行 `superagent settings`。
-- 状态悬浮窗显示在主屏幕；多显示器/跨屏拖动未独立处理。Dock 图标区域没有免权限的公开 API，Dock 左右位置采用 48pt 图标瓦片横向排列（1–3 个瓦片可适配 1280pt 屏约 190pt 的空白区；4 个以上同时活跃时可能贴近 Dock 图标）。· 各 Agent 的瓦片 logo 为自绘的辨识图形/字形（pi=π、Codex=`</>`、OpenCode=`{}`、Claude=`*`），未内置官方素材。
 - 截图 / OCR：本机实测单显示器（1280×832 pt @2x）下窗口/区域/整屏截图与 OCR 可用；多显示器区域截图/坐标映射未真机验证（区域会选交集最大的显示器并钳制）。最小化窗口不可截（会提示先恢复）。`superagent.app` 需要单独授予屏幕录制权限（ad-hoc 重签名后可能需重新授权）。OCR 使用 Vision `zh-Hans`+`en-US`，`accurate` 档应用进程内热身后约 1s，复杂密集小字可能漏识别/截断，需要视觉核验时配合小图；图片缩放仅支持 JPEG/PNG（ImageIO 不支持写 WebP，HEIC 编码慢故未提供）。
 - 浏览器控制 / 电脑控制（点击、键盘、AX、浏览器扩展桥接/无头 Chrome）已移除；请使用 [docs/open-source-tools.md](./docs/open-source-tools.md) 中的开源工具，它们需要各自单独授予 TCC 权限。
 - 未做通知点击跳转、全局热键、自动更新、公证/DMG。

@@ -8,7 +8,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItemController: StatusItemController?
     private var settingsWindowController: SettingsWindowController?
     private var mainWindowController: MainWindowController?
-    private var floatingController: FloatingStatusController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let environment = AppEnvironment()
@@ -46,10 +45,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onOpenSettings: { [weak self] in self?.settingsWindowController?.show() },
             onQuit: { NSApp.terminate(nil) }
         )
-
-        let floatingController = FloatingStatusController(environment: environment)
-        self.floatingController = floatingController
-        floatingController.start()
 
         if shouldShowMainWindowOnLaunch() {
             showMainWindow()
@@ -111,8 +106,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 handleIconURL(url)
             case "tool":
                 handleToolURL(url)
-            case "floating":
-                handleFloatingURL(url)
             default:
                 break
             }
@@ -166,31 +159,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showMainWindow()
     }
 
-    /// superagent://floating?show=1|0&position=left|right|dockLeft|dockRight|free
-    private func handleFloatingURL(_ url: URL) {
-        guard let environment,
-              let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            return
-        }
-        let items = components.queryItems ?? []
-        if let show = items.first(where: { $0.name == "show" })?.value {
-            let visible = ["1", "true", "yes", "show"].contains(show.lowercased())
-            environment.settings.floatingWidgetEnabled = visible
-        }
-        if let raw = items.first(where: { $0.name == "position" })?.value,
-           let position = FloatingPosition(rawValue: raw) {
-            environment.settings.floatingPosition = position
-        }
-        floatingController?.refreshNow()
-    }
-
     @objc func showSettingsFromMenu(_ sender: Any?) {
         statusItemController?.closePopover()
         settingsWindowController?.show()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        floatingController?.stop()
         environment?.shutdown()
     }
 

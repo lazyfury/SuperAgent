@@ -281,7 +281,6 @@ struct SettingsRootView: View {
                 .padding(.bottom, 8)
 
             sidebarButton(id: "general", title: L10n.t("General"), symbol: "gearshape")
-            sidebarButton(id: "floating", title: L10n.t("Floating Status"), symbol: "macwindow.on.rectangle")
 
             Text(L10n.t("Tools"))
                 .font(.caption.weight(.semibold))
@@ -335,8 +334,6 @@ struct SettingsRootView: View {
         switch selectedID {
         case "general":
             GeneralSettingsView(environment: environment)
-        case "floating":
-            FloatingSettingsView(environment: environment)
         case "about":
             AboutView(environment: environment)
         default:
@@ -471,33 +468,3 @@ struct AboutView: View {
     }
 }
 
-
-struct FloatingSettingsView: View {
-    let environment: AppEnvironment
-
-    var body: some View {
-        Form {
-            Section {
-                Toggle(L10n.t("Show floating status window"), isOn: Binding(
-                    get: { environment.settings.floatingWidgetEnabled },
-                    set: { environment.settings.floatingWidgetEnabled = $0 }
-                ))
-                Picker(L10n.t("Position"), selection: Binding(
-                    get: { environment.settings.floatingPosition },
-                    set: { environment.settings.floatingPosition = $0 }
-                )) {
-                    ForEach(FloatingPosition.allCases, id: \.self) { position in
-                        Text(position.title).tag(position)
-                    }
-                }
-                .disabled(!environment.settings.floatingWidgetEnabled)
-            } header: {
-                Text(L10n.t("Floating Status"))
-            } footer: {
-                Text(L10n.t("Shows each tool's current status on the desktop. Drag the window near the left/right screen edges to snap to a side, or near the bottom-left/right corners to sit beside the Dock."))
-            }
-        }
-        .formStyle(.grouped)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
