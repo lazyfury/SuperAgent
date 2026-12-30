@@ -28,4 +28,19 @@ public enum LaunchPresentation {
         if launchedViaURL { return false }
         return true
     }
+
+    /// Detects login-item / service-item launches. AppKit delivers the marker
+    /// as the enum value of the open-application event's `keyAEPropData`
+    /// parameter (not as a standalone parameter keyword), so callers pass that
+    /// decoded value together with the expected FourCC constants.
+    public static func launchedAsLoginItem(
+        arguments: [String],
+        propData: UInt32?,
+        loginItemValue: UInt32,
+        serviceItemValue: UInt32
+    ) -> Bool {
+        if arguments.contains("--login-item") { return true }
+        guard let propData else { return false }
+        return propData == loginItemValue || propData == serviceItemValue
+    }
 }

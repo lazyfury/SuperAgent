@@ -30,6 +30,7 @@ enum ShellLayout {
 
 struct PopoverRootView: View {
     let environment: AppEnvironment
+    let onOpenMainWindow: () -> Void
     let onOpenSettings: () -> Void
     let onQuit: () -> Void
 
@@ -64,6 +65,15 @@ struct PopoverRootView: View {
             Text(AppInfo.appName)
                 .font(.headline)
             Spacer()
+            Button(action: onOpenMainWindow) {
+                Image(systemName: "macwindow")
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(L10n.t("Open Main Window"))
+            .accessibilityLabel(L10n.t("Open Main Window"))
+
             Button(action: onOpenSettings) {
                 Image(systemName: "gearshape")
                     .frame(width: 22, height: 22)

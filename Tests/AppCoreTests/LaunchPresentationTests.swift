@@ -46,6 +46,41 @@ struct LaunchPresentationTests {
         ))
     }
 
+    @Test func loginItemMarkerIsReadFromOpenApplicationPropData() {
+        let loginItem: UInt32 = 0x6C676E20
+        let serviceItem: UInt32 = 0x73766320
+        #expect(LaunchPresentation.launchedAsLoginItem(
+            arguments: ["SuperAgentApp"],
+            propData: loginItem,
+            loginItemValue: loginItem,
+            serviceItemValue: serviceItem
+        ))
+        #expect(LaunchPresentation.launchedAsLoginItem(
+            arguments: ["SuperAgentApp"],
+            propData: serviceItem,
+            loginItemValue: loginItem,
+            serviceItemValue: serviceItem
+        ))
+        #expect(!LaunchPresentation.launchedAsLoginItem(
+            arguments: ["SuperAgentApp"],
+            propData: 0,
+            loginItemValue: loginItem,
+            serviceItemValue: serviceItem
+        ))
+        #expect(!LaunchPresentation.launchedAsLoginItem(
+            arguments: ["SuperAgentApp"],
+            propData: nil,
+            loginItemValue: loginItem,
+            serviceItemValue: serviceItem
+        ))
+        #expect(LaunchPresentation.launchedAsLoginItem(
+            arguments: ["SuperAgentApp", "--login-item"],
+            propData: nil,
+            loginItemValue: loginItem,
+            serviceItemValue: serviceItem
+        ))
+    }
+
     @Test func urlLaunchStaysSilentAndShowFlagWins() {
         #expect(!LaunchPresentation.shouldShowMainWindow(
             arguments: ["SuperAgentApp"],

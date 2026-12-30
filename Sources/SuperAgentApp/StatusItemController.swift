@@ -31,6 +31,10 @@ final class StatusItemController: NSObject {
 
         let root = PopoverRootView(
             environment: environment,
+            onOpenMainWindow: { [weak self] in
+                self?.closePopover()
+                self?.openMainWindowFromMenu()
+            },
             onOpenSettings: { [weak self] in
                 self?.closePopover()
                 self?.onOpenSettings()

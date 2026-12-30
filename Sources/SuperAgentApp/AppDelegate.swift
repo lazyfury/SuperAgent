@@ -8,6 +8,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItemController: StatusItemController?
     private var settingsWindowController: SettingsWindowController?
     private var mainWindowController: MainWindowController?
+    /// AppKit delivers `application(_:open:)` *before* `applicationDidFinishLaunching`
+    /// when a URL scheme launches the app. URLs are buffered until the
+    /// environment exists, and their presence suppresses the default main-window
+    /// presentation (the URL handler decides which window to show, if any).
+    private var didFinishLaunching = false
+    private var receivedOpenURL = false
+    private var pendingOpenURLs: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let environment = AppEnvironment()
@@ -46,7 +53,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onQuit: { NSApp.terminate(nil) }
         )
 
-        if shouldShowMainWindowOnLaunch() {
+        didFinishLaunching = true
+        let urlsToOpen = pendingOpenURLs
+        pendingOpenURLs.removeAll()
+        if !urlsToOpen.isEmpty {
+            handleOpenURLs(urlsToOpen)
+        }
+        if !receivedOpenURL, shouldShowMainWindowOnLaunch() {
             showMainWindow()
         }
     }
@@ -55,18 +68,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// bring up the main window, even when the menu bar icon is hidden. Login
     /// item launches and background tool launches (`--background`) stay silent
     /// when their silent-startup settings are enabled (both default on); URL
-    /// launches (`superagent://…`) stay silent and are handled by `open urls`.
+    /// launches (`superagent://…`) stay silent and are handled by the URL
+    /// handler after the environment is ready.
     private func shouldShowMainWindowOnLaunch() -> Bool {
         let event = NSAppleEventManager.shared().currentAppleEvent
         let isOpenApplication = event?.eventClass == AEEventClass(kCoreEventClass)
             && event?.eventID == AEEventID(kAEOpenApplication)
-        let launchedAsLoginItem: Bool = {
-            if CommandLine.arguments.contains("--login-item") { return true }
-            guard let event, isOpenApplication else { return false }
-            return event.paramDescriptor(forKeyword: AEKeyword(keyAELaunchedAsLogInItem)) != nil
-                || event.paramDescriptor(forKeyword: AEKeyword(keyAELaunchedAsServiceItem)) != nil
-        }()
-        let launchedViaURL = event != nil && !isOpenApplication
+        let propData = isOpenApplication
+            ? event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue
+            : nil
+        let launchedAsLoginItem = LaunchPresentation.launchedAsLoginItem(
+            arguments: CommandLine.arguments,
+            propData: propData,
+            loginItemValue: UInt32(keyAELaunchedAsLogInItem),
+            serviceItemValue: UInt32(keyAELaunchedAsServiceItem)
+        )
+        let launchedViaURL = receivedOpenURL || (event != nil && !isOpenApplication)
         return LaunchPresentation.shouldShowMainWindow(
             arguments: CommandLine.arguments,
             launchedAsLoginItem: launchedAsLoginItem,
@@ -92,6 +109,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        receivedOpenURL = true
+        guard didFinishLaunching else {
+            // URL launches arrive before applicationDidFinishLaunching; buffer
+            // them so the environment and window controllers exist when handled.
+            pendingOpenURLs.append(contentsOf: urls)
+            return
+        }
+        handleOpenURLs(urls)
+    }
+
+    private func handleOpenURLs(_ urls: [URL]) {
         for url in urls {
             let scheme = url.scheme?.lowercased() ?? ""
             guard scheme == "superagent" || scheme == "agenthelper" || scheme == "keepawake" else { continue }
