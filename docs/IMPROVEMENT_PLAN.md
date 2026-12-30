@@ -54,9 +54,9 @@
 
 ## 阶段 3：Agent 能力扩展
 
-- [ ] MCP `find_text`：OCR + 关键字过滤，只返回命中的行/坐标，省 token
-- [ ] `capture_*` 支持 `inline=true`：MCP 结果附带内联图片内容块（base64），便于多模态宿主直接查看
-- [ ] 文档与 README 更新（新命令、隐私开关、审计日志、find_text/inline）
+- [x] MCP `find_text`：OCR + 关键字过滤，只返回命中的行/坐标，省 token
+- [x] `capture_*` 支持 `inline=true`：MCP 结果附带内联图片内容块（base64），便于多模态宿主直接查看
+- [x] 文档与 README 更新（新命令、隐私开关、审计日志、find_text/inline）
 
 ## 后续路线（未在本次范围）
 

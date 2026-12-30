@@ -66,6 +66,8 @@ enum CLI {
             return runCapture(args)
         case "ocr":
             return runOCR(args)
+        case "find":
+            return runFind(args)
         case "image":
             return runImage(args)
         case "mcp":
@@ -719,6 +721,94 @@ enum CLI {
         return 1
     }
 
+    // MARK: - find (OCR text search)
+
+    private static func runFind(_ args: [String]) -> Int32 {
+        let flags = parseFlags(args)
+        guard let query = flags["text"] ?? flags["query"], !query.isEmpty else {
+            FileHandle.standardError.write(Data("find: --text <query> is required\n".utf8))
+            printFindUsage()
+            return 2
+        }
+        var requestArgs: [String: Any] = ["query": query]
+        if let raw = flags["window-id"], !raw.isEmpty {
+            guard let value = UInt32(raw) else {
+                FileHandle.standardError.write(Data("find: --window-id must be a non-negative integer\n".utf8))
+                return 2
+            }
+            requestArgs["window_id"] = Int(value)
+        }
+        if let raw = flags["display"], !raw.isEmpty {
+            guard let value = UInt32(raw) else {
+                FileHandle.standardError.write(Data("find: --display must be a non-negative integer\n".utf8))
+                return 2
+            }
+            requestArgs["display"] = Int(value)
+        }
+        for key in ["x", "y", "width", "height"] {
+            if let raw = flags[key], !raw.isEmpty {
+                guard let value = Double(raw), value.isFinite else {
+                    FileHandle.standardError.write(Data("find: --\(key) must be a finite number\n".utf8))
+                    return 2
+                }
+                requestArgs[key] = value
+            }
+        }
+        if let raw = flags["level"], !raw.isEmpty { requestArgs["level"] = raw }
+        if flags["case-sensitive"] != nil { requestArgs["case_sensitive"] = true }
+        if let raw = flags["max-matches"], !raw.isEmpty {
+            guard let value = Int(raw) else {
+                FileHandle.standardError.write(Data("find: --max-matches must be an integer\n".utf8))
+                return 2
+            }
+            requestArgs["max_matches"] = value
+        }
+
+        let parsed: MCPFindTextRequest
+        switch MCPFindTextCatalog.makeRequest(arguments: requestArgs) {
+        case .success(let request):
+            parsed = request
+        case .failure(let error):
+            FileHandle.standardError.write(Data("find: \(error.message)\n".utf8))
+            return 2
+        }
+
+        let result = ScreenClient.perform(parsed.screen)
+        guard result.ok else {
+            FileHandle.standardError.write(Data("find: \(result.error ?? "request failed")\n".utf8))
+            return 1
+        }
+        guard let filtered = MCPFindTextCatalog.filter(
+            data: result.data,
+            query: parsed.query,
+            caseSensitive: parsed.caseSensitive,
+            maxMatches: parsed.maxMatches
+        ) else {
+            FileHandle.standardError.write(Data("find: OCR returned no line boxes to search\n".utf8))
+            return 1
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        if let data = try? encoder.encode(filtered), let text = String(data: data, encoding: .utf8) {
+            print(text)
+        } else {
+            print("{}")
+        }
+        return 0
+    }
+
+    private static func printFindUsage() {
+        print("""
+        USAGE
+          superagent find --text <query> [--window-id <id> | --x <pt> --y <pt> --width <pt> --height <pt>]
+                           [--display <id>] [--level accurate|fast] [--case-sensitive] [--max-matches <n>]
+
+        OCRs a screen, window or region and returns only lines containing the
+        query with screen-point boxes (JSON). Cheaper than full OCR for
+        locating a label or button. Needs Screen Recording permission.
+        """)
+    }
+
     // MARK: - image (resize helper)
 
     /// Standalone image resize utility (no app/IPC needed).
@@ -1067,6 +1157,8 @@ enum CLI {
           superagent human status --id <id> | cancel --id <id>
           superagent capture <action> [options]  Screen Capture: windows, screen_info, screenshots
           superagent ocr <action> [options]      Vision OCR: screen, window, region text
+          superagent find --text <q> [--window-id <id> | --x/--y/--width/--height ...]
+                                              OCR and return only matching lines with boxes
           superagent image resize <input> [--tier ...] [--max-edge px] [--format jpeg|png] [--quality q] [--out path]
           superagent mcp                       run the MCP server on stdio (ask_human + screen/OCR/image tools)
           superagent mcp status|install|uninstall [--agent pi|--all] [--json]

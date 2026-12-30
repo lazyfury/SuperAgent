@@ -75,6 +75,9 @@ public struct ScreenRequest: Codable, Equatable, Sendable {
     public var level: String?
     public var boxes: Bool?
     public var maxChars: Int?
+    /// MCP-only hint: when true, capture_* results also include the image as
+    /// an inline base64 content block. Ignored by the app-side driver.
+    public var inlineImage: Bool?
 
     public init(
         action: String,
@@ -95,7 +98,8 @@ public struct ScreenRequest: Codable, Equatable, Sendable {
         quality: Double? = nil,
         level: String? = nil,
         boxes: Bool? = nil,
-        maxChars: Int? = nil
+        maxChars: Int? = nil,
+        inlineImage: Bool? = nil
     ) {
         self.action = action
         self.windowID = windowID
@@ -116,6 +120,7 @@ public struct ScreenRequest: Codable, Equatable, Sendable {
         self.level = level
         self.boxes = boxes
         self.maxChars = maxChars
+        self.inlineImage = inlineImage
     }
 
     public init(action: ScreenAction, windowID: UInt32? = nil, pid: Int32? = nil) {

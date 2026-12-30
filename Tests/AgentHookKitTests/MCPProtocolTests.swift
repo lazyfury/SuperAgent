@@ -79,6 +79,7 @@ struct SuperAgentMCPHandlerTests {
             "permissions", "list_windows", "screen_info",
             "capture_screen", "capture_window", "capture_region",
             "ocr_screen", "ocr_window", "ocr_region",
+            "find_text",
             "image_resize",
         ]
         #expect(tools?.count == expected.count)
@@ -404,6 +405,157 @@ struct ScreenMCPTests {
         ])
         #expect(isError(restored) == false)
         #expect(box.captureRequests.last?.action == "capture_screen")
+    }
+
+    @Test func findTextRoutesToOCRAndFiltersLines() {
+        let box = ScreenBox()
+        box.result = .success(.object([
+            "text": .string("Save\nCancel\nSave as"),
+            "line_count": .number(3),
+            "truncated": .bool(false),
+            "window_id": .number(42),
+            "app": .string("Notes"),
+            "lines": .array([
+                .object([
+                    "text": .string("Save"), "x": .number(10), "y": .number(20),
+                    "width": .number(40), "height": .number(12),
+                ]),
+                .object([
+                    "text": .string("Cancel"), "x": .number(60), "y": .number(20),
+                    "width": .number(50), "height": .number(12),
+                ]),
+                .object([
+                    "text": .string("Save as"), "x": .number(10), "y": .number(40),
+                    "width": .number(50), "height": .number(12),
+                ]),
+            ]),
+        ]))
+        let handler = makeHandler(box)
+        initialize(handler)
+
+        let response = send(handler, [
+            "jsonrpc": "2.0", "id": 30, "method": "tools/call",
+            "params": [
+                "name": "find_text",
+                "arguments": ["query": "save", "window_id": 42, "max_matches": 1],
+            ],
+        ])
+        let request = box.ocrRequests.last
+        #expect(request?.action == "ocr_window")
+        #expect(request?.windowID == 42)
+        #expect(request?.boxes == true)
+        #expect(request?.maxChars == 50000)
+        #expect(isError(response) == false)
+        let text = resultText(response) ?? ""
+        #expect(text.contains("\"count\":1"))
+        #expect(text.contains("\"total_matches\":2"))
+        #expect(text.contains("\"truncated\":true"))
+        #expect(text.contains("\"text\":\"Save\""))
+        #expect(!text.contains("Cancel"))
+        #expect(text.contains("\"app\":\"Notes\""))
+        let structured = (response["result"] as? [String: Any])?["structuredContent"] as? [String: Any]
+        #expect(structured?["count"] as? Int == 1)
+        #expect(structured?["total_matches"] as? Int == 2)
+
+        // Region search maps coordinates to ocr_region; case_sensitive is honored.
+        box.result = .success(.object([
+            "text": .string("Save\nsave"),
+            "lines": .array([
+                .object(["text": .string("Save"), "x": .number(1), "y": .number(2), "width": .number(3), "height": .number(4)]),
+                .object(["text": .string("save"), "x": .number(5), "y": .number(6), "width": .number(7), "height": .number(8)]),
+            ]),
+        ]))
+        let region = send(handler, [
+            "jsonrpc": "2.0", "id": 31, "method": "tools/call",
+            "params": [
+                "name": "find_text",
+                "arguments": [
+                    "query": "Save", "case_sensitive": true,
+                    "x": 1, "y": 2, "width": 30, "height": 40,
+                ],
+            ],
+        ])
+        #expect(box.ocrRequests.last?.action == "ocr_region")
+        #expect(box.ocrRequests.last?.x == 1)
+        #expect(box.ocrRequests.last?.width == 30)
+        #expect(resultText(region)?.contains("\"count\":1") == true)
+        #expect(resultText(region)?.contains("\"total_matches\":1") == true)
+
+        // Validation failures.
+        let missingQuery = send(handler, [
+            "jsonrpc": "2.0", "id": 32, "method": "tools/call",
+            "params": ["name": "find_text", "arguments": ["window_id": 42]],
+        ])
+        #expect(isError(missingQuery) == true)
+        let partialRegion = send(handler, [
+            "jsonrpc": "2.0", "id": 33, "method": "tools/call",
+            "params": ["name": "find_text", "arguments": ["query": "Save", "x": 1, "y": 2]],
+        ])
+        #expect(isError(partialRegion) == true)
+    }
+
+    @Test func findTextIsGatedByScreenRecordingPermission() {
+        let box = ScreenBox()
+        let handler = makeHandler(box)
+        initialize(handler)
+        box.result = .success(.object(["screen_recording": .bool(false)]))
+        _ = send(handler, [
+            "jsonrpc": "2.0", "id": 40, "method": "tools/call",
+            "params": ["name": "permissions", "arguments": [:]],
+        ])
+        let blocked = send(handler, [
+            "jsonrpc": "2.0", "id": 41, "method": "tools/call",
+            "params": ["name": "find_text", "arguments": ["query": "Save"]],
+        ])
+        #expect(isError(blocked) == true)
+        #expect(box.ocrRequests.isEmpty)
+        let structured = (blocked["result"] as? [String: Any])?["structuredContent"] as? [String: Any]
+        #expect(structured?["error_code"] as? String == "permission_unavailable")
+        #expect((structured?["disabled_tools"] as? [String])?.contains("find_text") == true)
+    }
+
+    @Test func captureInlineReturnsImageContentBlock() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mcp-inline-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let imageURL = directory.appendingPathComponent("shot.png")
+        let imageBytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x01, 0x02])
+        try imageBytes.write(to: imageURL)
+
+        let box = ScreenBox()
+        box.result = .success(.object([
+            "path": .string(imageURL.path),
+            "width": .number(320),
+            "height": .number(200),
+            "format": .string("png"),
+        ]))
+        let handler = makeHandler(box)
+        initialize(handler)
+
+        let response = send(handler, [
+            "jsonrpc": "2.0", "id": 50, "method": "tools/call",
+            "params": ["name": "capture_screen", "arguments": ["format": "png", "inline": true]],
+        ])
+        #expect(box.captureRequests.last?.inlineImage == true)
+        #expect(isError(response) == false)
+        let result = response["result"] as? [String: Any]
+        let content = result?["content"] as? [[String: Any]]
+        #expect(content?.count == 2)
+        #expect(content?[0]["type"] as? String == "text")
+        #expect(content?[1]["type"] as? String == "image")
+        #expect(content?[1]["mimeType"] as? String == "image/png")
+        let encoded = content?[1]["data"] as? String
+        #expect(encoded.flatMap { Data(base64Encoded: $0) } == imageBytes)
+
+        // Without inline=true no image block is attached.
+        let textOnly = send(handler, [
+            "jsonrpc": "2.0", "id": 51, "method": "tools/call",
+            "params": ["name": "capture_screen", "arguments": ["format": "png"]],
+        ])
+        let textContent = ((textOnly["result"] as? [String: Any])?["content"] as? [[String: Any]])
+        #expect(textContent?.count == 1)
+        #expect(textContent?.first?["type"] as? String == "text")
     }
 
     @Test func permissionFailureOnCaptureShortCircuitsNextOCRCall() {

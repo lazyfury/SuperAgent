@@ -34,11 +34,13 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
 
     private static let screenRecordingTools: [String] = [
         "capture_screen", "capture_window", "capture_region",
-        "ocr_screen", "ocr_window", "ocr_region",
+        "ocr_screen", "ocr_window", "ocr_region", "find_text",
     ]
 
+    private static let maxInlineImageBytes = 6 * 1024 * 1024
+
     private static let screenRecordingGuidance = """
-    Screen Recording is unavailable. Temporarily stop calling capture_screen/capture_window/capture_region/ocr_screen/ocr_window/ocr_region and do not retry them. list_windows, screen_info, permissions, ask_human and image_resize remain available. Only use the capture/OCR tools again after the user grants Screen Recording and permissions reports screen_recording=true.
+    Screen Recording is unavailable. Temporarily stop calling capture_screen/capture_window/capture_region/ocr_screen/ocr_window/ocr_region/find_text and do not retry them. list_windows, screen_info, permissions, ask_human and image_resize remain available. Only use the capture/OCR tools again after the user grants Screen Recording and permissions reports screen_recording=true.
     """
 
     public init(
@@ -135,7 +137,7 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
                     "name": CLIPaths.mcpServerName,
                     "version": AppInfo.version,
                 ],
-                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen. Screen tools: call permissions before using capture_*/ocr_* tools and check screen_recording. If screen_recording=false (or any capture/OCR call reports permission_unavailable), the capture/OCR tools are temporarily unavailable: do not call or retry them until the user grants Screen Recording and a later permissions call returns screen_recording=true; list_windows, screen_info, ask_human and image_resize still work. Otherwise start with list_windows / screen_info; read screen text with ocr_window / ocr_screen / ocr_region first (plain text, capped at max_chars; boxes=true only when coordinates are needed); use capture_* (default tier m JPEG, pixel_to_point for coordinates) only for visual layout/icons or verification. image_resize scales/transcodes local images (default tier m JPEG). This server does not control mouse/keyboard or browsers; for those use external open-source tools (see docs/open-source-tools.md).",
+                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen. Screen tools: call permissions before using capture_*/ocr_* tools and check screen_recording. If screen_recording=false (or any capture/OCR call reports permission_unavailable), the capture/OCR tools are temporarily unavailable: do not call or retry them until the user grants Screen Recording and a later permissions call returns screen_recording=true; list_windows, screen_info, ask_human and image_resize still work. Otherwise start with list_windows / screen_info; read screen text with ocr_window / ocr_screen / ocr_region first (plain text, capped at max_chars; boxes=true only when coordinates are needed); use capture_* (default tier m JPEG, pixel_to_point for coordinates) only for visual layout/icons or verification; pass inline=true to also receive the captured image as an inline content block. find_text searches OCR lines for a label and returns only matching lines with boxes. image_resize scales/transcodes local images (default tier m JPEG). This server does not control mouse/keyboard or browsers; for those use external open-source tools (see docs/open-source-tools.md).",
             ]
             return encodeResult(id: id, result: result)
 
@@ -152,7 +154,7 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
                 "description": Self.toolDescription,
                 "inputSchema": Self.toolInputSchema,
             ]
-            let screenTools = (MCPCaptureToolCatalog.tools + MCPOCRToolCatalog.tools)
+            let screenTools = (MCPCaptureToolCatalog.tools + MCPOCRToolCatalog.tools + MCPFindTextCatalog.tools)
                 .map(annotatingAvailability)
             return encodeResult(id: id, result: [
                 "tools": [askHuman]
@@ -180,6 +182,9 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
         }
         if MCPOCRToolCatalog.isOCRTool(name) {
             return handleScreenToolCall(id: id, name: name, args: args, isCapture: false)
+        }
+        if name == MCPFindTextCatalog.toolName {
+            return handleFindTextCall(id: id, args: args)
         }
         if name == MCPImageToolCatalog.toolName {
             switch MCPImageToolCatalog.perform(arguments: args) {
@@ -295,7 +300,8 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
                 id: id,
                 text: data.jsonText(),
                 isError: false,
-                structured: structured
+                structured: structured,
+                inlineImage: Self.inlineImage(for: request, data: data)
             )
         }
         if requiresPermission || name == "permissions",
@@ -308,6 +314,49 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
             text: "Error: \(result.error ?? "Screen request failed")",
             isError: true
         )
+    }
+
+    private func handleFindTextCall(id: Any, args: [String: Any]) -> Data? {
+        if cachedScreenRecordingAvailable() == false {
+            return encodePermissionUnavailable(id: id, tool: MCPFindTextCatalog.toolName, underlyingError: nil)
+        }
+        let request: MCPFindTextRequest
+        switch MCPFindTextCatalog.makeRequest(arguments: args) {
+        case .failure(let error):
+            return encodeToolResult(id: id, text: "Error: \(error.message)", isError: true)
+        case .success(let value):
+            request = value
+        }
+        let result = ocr(request.screen)
+        if result.ok, let filtered = MCPFindTextCatalog.filter(
+            data: result.data,
+            query: request.query,
+            caseSensitive: request.caseSensitive,
+            maxMatches: request.maxMatches
+        ) {
+            setScreenRecordingAvailable(true)
+            let structured = filtered.objectValue?.mapValues { $0.toAny() }
+            return encodeToolResult(id: id, text: filtered.jsonText(), isError: false, structured: structured)
+        }
+        if Self.isScreenRecordingPermissionError(result.error) {
+            setScreenRecordingAvailable(false)
+            return encodePermissionUnavailable(id: id, tool: MCPFindTextCatalog.toolName, underlyingError: result.error)
+        }
+        return encodeToolResult(
+            id: id,
+            text: "Error: \(result.error ?? "OCR returned no line boxes to search")",
+            isError: true
+        )
+    }
+
+    private static func inlineImage(for request: ScreenRequest, data: JSONValue) -> (mimeType: String, data: Data)? {
+        guard request.inlineImage == true,
+              let path = data.objectValue?["path"]?.stringValue,
+              let imageData = try? Data(contentsOf: URL(fileURLWithPath: path)),
+              imageData.count <= maxInlineImageBytes else { return nil }
+        let format = (data.objectValue?["format"]?.stringValue ?? request.format ?? "jpeg").lowercased()
+        let mimeType = (format == "png" || path.lowercased().hasSuffix(".png")) ? "image/png" : "image/jpeg"
+        return (mimeType, imageData)
     }
 
     // MARK: Screen Recording permission gate
@@ -389,10 +438,19 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
         id: Any,
         text: String,
         isError: Bool,
-        structured: [String: Any]? = nil
+        structured: [String: Any]? = nil,
+        inlineImage: (mimeType: String, data: Data)? = nil
     ) -> Data? {
+        var content: [[String: Any]] = [["type": "text", "text": text]]
+        if let inlineImage, !isError {
+            content.append([
+                "type": "image",
+                "data": inlineImage.data.base64EncodedString(),
+                "mimeType": inlineImage.mimeType,
+            ])
+        }
         var result: [String: Any] = [
-            "content": [["type": "text", "text": text]],
+            "content": content,
             "isError": isError,
         ]
         if let structured {

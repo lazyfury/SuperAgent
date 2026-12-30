@@ -114,6 +114,7 @@ enum MCPArgumentParsing {
         properties["max_edge"] = integer("Custom max long-edge px (64-6000); overrides tier.")
         properties["format"] = str("'jpeg' (default) or 'png'.")
         properties["quality"] = number("JPEG quality 0.1-1.0 (default 0.8).")
+        properties["inline"] = bool("When true, the MCP result also includes the captured image as an inline image content block (base64) for multimodal hosts. Only for capture_* tools; adds response tokens.")
         return properties
     }
 
@@ -228,6 +229,7 @@ public enum MCPCaptureToolCatalog {
             request.maxEdge = try MCPArgumentParsing.optionalInt(args, "max_edge")
             request.format = try MCPArgumentParsing.optionalString(args, "format")
             request.quality = try MCPArgumentParsing.optionalDouble(args, "quality")
+            request.inlineImage = try MCPArgumentParsing.optionalBool(args, "inline")
         } catch let error as MCPScreenRequestError {
             return .failure(error)
         } catch {
@@ -325,6 +327,146 @@ public enum MCPOCRToolCatalog {
             break
         }
         return .success(request)
+    }
+}
+
+/// `find_text`: OCR a screen/window/region with boxes, then keep only lines
+/// containing the query. Returns small structured matches instead of the full
+/// OCR text, which saves agent tokens when locating a label or button.
+public struct MCPFindTextRequest: Equatable, Sendable {
+    public var query: String
+    public var caseSensitive: Bool
+    public var maxMatches: Int
+    public var screen: ScreenRequest
+}
+
+public enum MCPFindTextCatalog {
+    public static let toolName = "find_text"
+    public static let defaultMaxMatches = 20
+    public static let maximumMatches = 100
+
+    public static var tools: [[String: Any]] {
+        [
+            MCPArgumentParsing.tool(
+                toolName,
+                "OCR a screen, window or region and return only OCR lines containing the query, with screen-point boxes. Cheaper than full OCR when locating a label/button. Pass window_id, or x/y/width/height, or neither (main display). Needs Screen Recording; call permissions first and skip this tool while screen_recording=false.",
+                [
+                    "query": MCPArgumentParsing.str("Text to find (case-insensitive substring by default)."),
+                    "window_id": MCPArgumentParsing.integer("Window id from list_windows."),
+                    "display": MCPArgumentParsing.integer("Display id from screen_info (screen search only; default main)."),
+                    "x": MCPArgumentParsing.number("Left edge in screen points (region search)."),
+                    "y": MCPArgumentParsing.number("Top edge in screen points (region search)."),
+                    "width": MCPArgumentParsing.number("Width in points (> 0, region search)."),
+                    "height": MCPArgumentParsing.number("Height in points (> 0, region search)."),
+                    "level": MCPArgumentParsing.str("'accurate' (default) or 'fast'."),
+                    "case_sensitive": MCPArgumentParsing.bool("Match case (default false)."),
+                    "max_matches": MCPArgumentParsing.integer("Max returned matches (1-100, default 20)."),
+                ], ["query"]
+            ),
+        ]
+    }
+
+    public static func makeRequest(arguments args: [String: Any]) -> Result<MCPFindTextRequest, MCPScreenRequestError> {
+        do {
+            let query = try MCPArgumentParsing.requiredString(args, "query")
+            let windowID = try MCPArgumentParsing.optionalUInt32(args, "window_id")
+            let display = try MCPArgumentParsing.optionalUInt32(args, "display")
+            let x = try MCPArgumentParsing.optionalDouble(args, "x")
+            let y = try MCPArgumentParsing.optionalDouble(args, "y")
+            let width = try MCPArgumentParsing.optionalDouble(args, "width")
+            let height = try MCPArgumentParsing.optionalDouble(args, "height")
+            let caseSensitive = try MCPArgumentParsing.optionalBool(args, "case_sensitive") ?? false
+            let maxMatches = try MCPArgumentParsing.optionalInt(args, "max_matches") ?? defaultMaxMatches
+            guard (1...maximumMatches).contains(maxMatches) else {
+                throw MCPScreenRequestError.invalidArguments("'max_matches' must be between 1 and \(maximumMatches).")
+            }
+            let levelRaw = (try MCPArgumentParsing.optionalString(args, "level") ?? "accurate")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased()
+            guard levelRaw == "accurate" || levelRaw == "fast" else {
+                throw MCPScreenRequestError.invalidArguments("'level' must be 'accurate' or 'fast'.")
+            }
+
+            let hasCoords = [x, y, width, height].contains { $0 != nil }
+            if windowID != nil, hasCoords {
+                throw MCPScreenRequestError.invalidArguments("'window_id' and x/y/width/height cannot be combined.")
+            }
+            if hasCoords {
+                guard let x, let y, let width, let height, width > 0, height > 0 else {
+                    throw MCPScreenRequestError.invalidArguments("'x', 'y', 'width' and 'height' (> 0) are required together for region search.")
+                }
+                var request = ScreenRequest(action: "ocr_region", x: x, y: y, width: width, height: height)
+                request.level = levelRaw
+                request.boxes = true
+                request.maxChars = OCRResultCapper.maximumMaxChars
+                return .success(MCPFindTextRequest(
+                    query: query, caseSensitive: caseSensitive, maxMatches: maxMatches, screen: request
+                ))
+            }
+            if let windowID {
+                var request = ScreenRequest(action: "ocr_window", windowID: windowID)
+                request.level = levelRaw
+                request.boxes = true
+                request.maxChars = OCRResultCapper.maximumMaxChars
+                return .success(MCPFindTextRequest(
+                    query: query, caseSensitive: caseSensitive, maxMatches: maxMatches, screen: request
+                ))
+            }
+            var request = ScreenRequest(action: "ocr_screen")
+            request.display = display
+            request.level = levelRaw
+            request.boxes = true
+            request.maxChars = OCRResultCapper.maximumMaxChars
+            return .success(MCPFindTextRequest(
+                query: query, caseSensitive: caseSensitive, maxMatches: maxMatches, screen: request
+            ))
+        } catch let error as MCPScreenRequestError {
+            return .failure(error)
+        } catch {
+            return .failure(.invalidArguments(error.localizedDescription))
+        }
+    }
+
+    /// Filters an OCR result's `lines` array by query. Returns nil when the OCR
+    /// result has no line boxes to search.
+    public static func filter(
+        data: JSONValue?,
+        query: String,
+        caseSensitive: Bool,
+        maxMatches: Int
+    ) -> JSONValue? {
+        guard let object = data?.objectValue,
+              let lines = object["lines"]?.arrayValue else { return nil }
+        var matches: [JSONValue] = []
+        var total = 0
+        let options: String.CompareOptions = caseSensitive ? [] : [.caseInsensitive]
+        for line in lines {
+            guard let lineObject = line.objectValue,
+                  let text = lineObject["text"]?.stringValue,
+                  text.range(of: query, options: options, locale: .current) != nil else { continue }
+            total += 1
+            guard matches.count < maxMatches else { continue }
+            matches.append(.object([
+                "text": .string(text),
+                "x": lineObject["x"] ?? .number(0),
+                "y": lineObject["y"] ?? .number(0),
+                "width": lineObject["width"] ?? .number(0),
+                "height": lineObject["height"] ?? .number(0),
+            ]))
+        }
+        var payload: [String: JSONValue] = [
+            "query": .string(query),
+            "count": .number(Double(matches.count)),
+            "total_matches": .number(Double(total)),
+            "truncated": .bool(total > matches.count),
+            "matches": .array(matches),
+            "line_count": .number(Double(lines.count)),
+            "ocr_truncated": .bool(object["truncated"]?.boolValue ?? false),
+        ]
+        for key in ["window_id", "app", "title", "display", "frame", "scale", "level"] {
+            if let value = object[key] { payload[key] = value }
+        }
+        return .object(payload)
     }
 }
 

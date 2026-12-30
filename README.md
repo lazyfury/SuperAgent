@@ -147,10 +147,12 @@ superagent human cancel --id <id>
 
 同一个 `superagent mcp` stdio server 提供 `ask_human` 以及以下独立工具（注册过 `superagent mcp` 的 Agent 重载即可看到）：
 
-- **Screen Capture**：`permissions`、`list_windows`、`screen_info`、`capture_screen`、`capture_window`、`capture_region`
+- **Screen Capture**：`permissions`、`list_windows`、`screen_info`、`capture_screen`、`capture_window`、`capture_region`。`capture_*` 支持 `inline=true`，在文本结果之外附带 base64 内联图片内容块（`type: "image"`），方便多模态宿主直接查看截图；默认仍只返回文件路径。
 - **OCR**：`ocr_screen`、`ocr_window`、`ocr_region`
+- **文本查找**：`find_text`（`query` 必填，可选 `window_id` 或 `x/y/width/height`、`level`、`case_sensitive`、`max_matches` 1–100）——内部执行带坐标框的 OCR 后只返回命中行及屏幕点坐标，适合定位按钮/标签，避免把整屏文字塞进上下文。
 - **图片缩放**：`image_resize`（纯本地执行，不需要运行 App）
-- **权限门控**：使用 `capture_*`/`ocr_*` 前先调用 `permissions`。当 `screen_recording=false` 或截图/OCR 返回权限错误时，MCP 会在当前会话暂时禁用这些工具（后续调用本地短路并返回 `error_code: permission_unavailable`、`disabled_tools`、`do_not_retry: true` 和 `guidance`），Agent 会被告知停止调用/重试；`list_windows`、`screen_info`、`ask_human`、`image_resize` 仍可用。用户授权后重新调用 `permissions` 得到 `true` 即恢复。
+- **权限门控**：使用 `capture_*`/`ocr_*`/`find_text` 前先调用 `permissions`。当 `screen_recording=false` 或截图/OCR 返回权限错误时，MCP 会在当前会话暂时禁用这些工具（后续调用本地短路并返回 `error_code: permission_unavailable`、`disabled_tools`、`do_not_retry: true` 和 `guidance`），Agent 会被告知停止调用/重试；`list_windows`、`screen_info`、`ask_human`、`image_resize` 仍可用。用户授权后重新调用 `permissions` 得到 `true` 即恢复。
+- **MCP 并发与取消**：`tools/call` 在独立任务中并发执行，`ask_human` 等待人类时不会阻塞 `tools/list` 或其他工具调用；收到 `notifications/cancelled` 或 stdin 关闭时会取消对应请求并撤回 App 端待处理卡片。
 
 也可用 CLI（输出 JSON 到 stdout，成功 exit 0 / 失败 exit 1）：
 
@@ -166,15 +168,21 @@ superagent ocr screen [--display 1] [--level accurate|fast] [--boxes] [--max-cha
 superagent ocr window --window-id 123 [--level accurate|fast] [--boxes]
 superagent ocr region --x 100 --y 100 --width 400 --height 300 [--level accurate|fast] [--boxes]
 
+superagent find --text "Save" [--window-id 123 | --x 100 --y 100 --width 400 --height 300]
+                  [--display 1] [--level accurate|fast] [--case-sensitive] [--max-matches 20]
+
 superagent image resize input.png [--tier full|l|m|s|xs | --max-edge <px>] [--format jpeg|png] [--quality 0.1-1.0] [--out out.jpg]
 ```
 
+`find` 输出 `{query,count,total_matches,truncated,matches:[{text,x,y,width,height}],line_count,ocr_truncated,...}`；`matches` 最多 `max_matches` 条，`total_matches` 为命中总数。
+
 - 坐标统一为**主显示器左上角原点、单位屏幕点**（与 `CGWindowBounds` 一致）；`ocr_*` 返回的 bounding box 已是屏幕点。截图缩小后请用结果里的 `pixel_to_point`（`point = pixel * pixel_to_point`，或 `logical_width / width`），同时返回 `logical_width`/`logical_height`。区域截图只取交集最大的显示器并钳制到该屏。
 - 截图走 **ScreenCaptureKit**（`SCScreenshotManager`）；被遮挡/不在屏上的窗口仍可截，最小化窗口需先恢复。默认按目标尺寸直接截屏（不先截全尺寸再缩放）并编码为 JPEG q0.8、tier `m`（长边 1280px）；可用 `tier=full|l|m|s|xs` 或 `max_edge` 覆盖，`format=png` 保留无损。结果返回 `path`、实际像素宽高、`format`、`tier`、`logical_width/height`、`pixel_to_point`、字节数与区域/窗口信息。
-- **OCR** 使用 macOS Vision：识别语言 `zh-Hans` + `en-US`，默认 `level=accurate`，`level=fast` 约 0.25s 但小字准确率明显下降。结果默认由 CLI/MCP 客户端截断到 `max_chars=6000`（可调 200–50000），超限时返回 `truncated: true` / `returned_lines`。默认过滤低置信度（<0.4）噪声后返回 `text`（换行拼接）、`line_count`、`level`、`frame`，不写入截图文件；传 `boxes=true` 才追加 `lines`（`text` 与整数化屏幕点 `x/y/width/height`）。
+- **OCR** 使用 macOS Vision：识别语言 `zh-Hans` + `en-US`，默认 `level=accurate`，`level=fast` 约 0.25s 但小字准确率明显下降。结果按 `max_chars=6000`（可调 200–50000）在 App 服务端与 CLI/MCP 客户端双侧截断，超限时返回 `truncated: true` / `returned_lines`。默认过滤低置信度（<0.4）噪声后返回 `text`（换行拼接）、`line_count`、`level`、`frame`，不写入截图文件；传 `boxes=true` 才追加 `lines`（`text` 与整数化屏幕点 `x/y/width/height`）。
 - **图片缩放**：`superagent image resize`（CLI）或 MCP `image_resize`，默认 tier `m` + JPEG q0.8，未指定输出路径时写到输入文件旁的 `<name>-<edge>.<ext>`，返回 `path/width/height/bytes/format/quality/tier`；仅支持 JPEG/PNG（macOS ImageIO 不支持写 WebP）。
 - 权限：仅需 **屏幕录制**（Screen Recording）；截图工具与 OCR 工具各自在主窗口/设置页显示授权状态，提供「授权… / 设置…」按钮，也可用 `superagent capture permissions` 检查。不再需要辅助功能/事件发送权限。
 - 截图文件：`~/Library/Application Support/SuperAgent/captures/`（目录 0700、文件 0600，`.jpg`/`.png`）。
+- **隐私开关与审计日志**：设置 → 通用（或菜单栏右键）提供「允许 Agent 使用屏幕工具」开关，也可用 `superagent screen-tools pause|resume|status`。暂停后 Agent 发起的截图/OCR/`find_text` 请求会被拒绝并记录，但界面里人工点击的按钮仍可用。每次截图、OCR、`find_text` 与 Human Help 请求/结果都会追加到 `~/Library/Application Support/SuperAgent/audit.jsonl`（目录 0700、文件 0600、2MB 轮转），可用 `superagent audit tail [--limit 20]` 查看、`superagent audit path` 查看路径；审计不记录 Human Help 的指令正文，只记录 id/标题与状态。
 
 ### 浏览器控制与电脑控制（已移除，改用开源工具）
 
@@ -201,8 +209,11 @@ superagent human ask --message <text> [--title <text>] [--steps "a;b"]
 superagent human status --id <id> | cancel --id <id>
 superagent capture <action> [options]   # Screen Capture: windows/screen_info/screenshots
 superagent ocr <action> [options]       # Vision OCR: screen/window/region
+superagent find --text <q> [options]    # OCR search returning only matching lines
+superagent screen-tools status|pause|resume  # Pause/resume agent capture & OCR
+superagent audit path|tail [--limit N]  # View the capture/OCR/human-help audit log
 superagent image resize <input> [--tier ...] [--max-edge px] [--format jpeg|png] [--quality q] [--out path]
-superagent mcp                           # 运行 MCP stdio server（ask_human + 截图/OCR/图片缩放）
+superagent mcp                           # 运行 MCP stdio server（ask_human + 截图/OCR/find_text/图片缩放）
 superagent mcp status [--json]
 superagent mcp install   --agent pi | --all
 superagent mcp uninstall --agent pi | --all
@@ -222,6 +233,7 @@ superagent version
 | hook 调试日志（可选） | `~/Library/Logs/SuperAgent-hook.log` |
 | pi MCP 配置（`mcp install --agent pi`） | `~/.pi/agent/mcp.json` |
 | 截图输出（最多 500 张，24h 自动清理） | `~/Library/Application Support/SuperAgent/captures/` |
+| 审计日志（JSONL，0600，2MB 轮转） | `~/Library/Application Support/SuperAgent/audit.jsonl` |
 | Codex hook 备份 | `~/.codex/hooks.json.keepawake-backup` |
 
 ## 项目结构
