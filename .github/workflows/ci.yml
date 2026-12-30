@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Swift version
+        run: swift --version
+
+      - name: Run unit tests
+        run: ./Scripts/test.sh
+
+      - name: Build app bundle
+        run: ./Scripts/bundle.sh
+
+      - name: Package artifact
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent dist/SuperAgent.app dist/SuperAgent.zip
+
+      - name: Upload app bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: SuperAgent-app-${{ github.sha }}
+          path: dist/SuperAgent.zip
+          if-no-files-found: error
