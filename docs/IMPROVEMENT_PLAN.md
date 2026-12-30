@@ -5,9 +5,9 @@
 
 ## 阶段 0：工程基线
 
-- [ ] 新增 `LICENSE`（MIT）
-- [ ] 新增 GitHub Actions CI（`test.sh` + `bundle.sh` + 产物上传）
-- [ ] 建立本计划文档并持续勾选
+- [x] 新增 `LICENSE`（MIT）
+- [x] 新增 GitHub Actions CI（`test.sh` + `bundle.sh` + 产物上传）
+- [x] 建立本计划文档并持续勾选
 
 ## 阶段 1：正确性与可靠性（P0/P1）
 
