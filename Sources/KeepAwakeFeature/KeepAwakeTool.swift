@@ -57,7 +57,7 @@ public final class KeepAwakeTool: HelperTool, AgentHookHandling {
     // MARK: AgentHookHandling
 
     /// Maps agent lifecycle events to lease begin / refresh / end.
-    public func handleHookRequest(_ request: IPCRequest) -> IPCResponse {
+    public func handleHookRequest(_ request: IPCRequest) async -> IPCResponse {
         guard request.op == "event", let rawAgent = request.agent, let event = request.event else {
             return IPCResponse(ok: false, error: "bad request")
         }

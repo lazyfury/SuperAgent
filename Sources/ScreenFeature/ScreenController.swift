@@ -79,7 +79,7 @@ public final class ScreenToolController {
 
     /// Normalizes, validates tool ownership and executes one request. Always
     /// records the call.
-    public func handle(_ rawRequest: ScreenRequest) -> ScreenResult {
+    public func handle(_ rawRequest: ScreenRequest) async -> ScreenResult {
         let started = now()
         let request: ScreenRequest
         switch ScreenValidator.normalize(rawRequest) {
@@ -101,7 +101,7 @@ public final class ScreenToolController {
             }
         }
 
-        let result = driver.perform(request)
+        let result = await driver.perform(request)
         if request.action == ScreenAction.permissions.rawValue || request.action == ScreenAction.listWindows.rawValue {
             permissions = driver.permissions()
         }

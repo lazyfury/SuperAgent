@@ -23,26 +23,6 @@ func jsonPointRect(_ rect: CGRect) -> JSONValue {
     ])
 }
 
-/// Synchronous bridge for ScreenCaptureKit's async APIs. The app initializes
-/// `NSApplication.shared`, and SCK work runs on a detached task while the main
-/// actor waits briefly (captures take ~30–150 ms).
-final class SyncResultBox<T: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var result: Result<T, Error>?
-
-    func set(_ value: Result<T, Error>) {
-        lock.lock()
-        result = value
-        lock.unlock()
-    }
-
-    func get() -> Result<T, Error> {
-        lock.lock()
-        defer { lock.unlock() }
-        return result ?? .failure(ScreenDriverError("Operation did not complete"))
-    }
-}
-
 struct ScreenDriverError: Error, LocalizedError {
     let message: String
 
@@ -53,24 +33,11 @@ struct ScreenDriverError: Error, LocalizedError {
     var errorDescription: String? { message }
 }
 
-func runSyncCapture<T: Sendable>(_ operation: @escaping @Sendable () async throws -> T) throws -> T {
-    let semaphore = DispatchSemaphore(value: 0)
-    let box = SyncResultBox<T>()
-    Task.detached(priority: .userInitiated) {
-        do {
-            box.set(.success(try await operation()))
-        } catch {
-            box.set(.failure(error))
-        }
-        semaphore.signal()
-    }
-    semaphore.wait()
-    switch box.get() {
-    case .success(let value):
-        return value
-    case .failure(let error):
-        throw error
-    }
+/// `CGImage` is immutable and thread-safe, but not marked `Sendable`. Wrapping
+/// it lets heavy Vision/ImageIO work run in a detached task without sending
+/// non-Sendable state across isolation boundaries.
+struct SendableImage: @unchecked Sendable {
+    let image: CGImage
 }
 
 /// ScreenCaptureKit + AppKit implementation of the Screen Capture / OCR tools.
@@ -112,7 +79,7 @@ public final class SystemScreenDriver: ScreenControlling {
 
     // MARK: - Dispatch
 
-    public func perform(_ request: ScreenRequest) -> ScreenResult {
+    public func perform(_ request: ScreenRequest) async -> ScreenResult {
         guard let action = ScreenAction(rawValue: request.action) else {
             return .failure("Unknown action '\(request.action)'.")
         }
@@ -128,17 +95,17 @@ public final class SystemScreenDriver: ScreenControlling {
         case .screenInfo:
             return screenInfo()
         case .captureScreen:
-            return captureScreen(request)
+            return await captureScreen(request)
         case .captureWindow:
-            return captureWindow(request)
+            return await captureWindow(request)
         case .captureRegion:
-            return captureRegion(request)
+            return await captureRegion(request)
         case .ocrScreen:
-            return ocrScreen(request)
+            return await ocrScreen(request)
         case .ocrWindow:
-            return ocrWindow(request)
+            return await ocrWindow(request)
         case .ocrRegion:
-            return ocrRegion(request)
+            return await ocrRegion(request)
         }
     }
 }

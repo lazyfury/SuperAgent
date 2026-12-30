@@ -75,10 +75,23 @@ nonisolated func makeImageData(from image: CGImage, options: CaptureOutputOption
     ImageTranscoder.encode(image, format: options.format, quality: options.quality)
 }
 
+/// Encodes a captured image on a background task so JPEG/PNG encoding never
+/// blocks the main actor.
+nonisolated func makeCapturedImage(from image: CGImage, options: CaptureOutputOptions) async throws -> CapturedImage {
+    let box = SendableImage(image: image)
+    let data: Data? = await Task.detached(priority: .userInitiated) {
+        makeImageData(from: box.image, options: options)
+    }.value
+    guard let data else {
+        throw ScreenDriverError("Could not encode the screenshot as \(options.format.label.uppercased()).")
+    }
+    return CapturedImage(data: data, width: image.width, height: image.height)
+}
+
 extension SystemScreenDriver {
     // MARK: - Screen capture
 
-    func captureScreen(_ request: ScreenRequest) -> ScreenResult {
+    func captureScreen(_ request: ScreenRequest) async -> ScreenResult {
         _ = NSApplication.shared
         let descriptors = screenDescriptors()
         guard !descriptors.isEmpty else {
@@ -108,31 +121,26 @@ extension SystemScreenDriver {
         let outputHeight = dimensions.height
         let contentCache = self.contentCache
         do {
-            let captured = try runSyncCapture { () -> CapturedImage in
-                let content = try await contentCache.content()
-                let scDisplay: SCDisplay?
-                if let match = content.displays.first(where: { $0.displayID == displayID }) {
-                    scDisplay = match
-                } else if request.display == nil {
-                    scDisplay = content.displays.first
-                } else {
-                    scDisplay = nil
-                }
-                guard let scDisplay else {
-                    throw ScreenDriverError("Display \(displayID) is not available for capture.")
-                }
-                let filter = SCContentFilter(display: scDisplay, excludingWindows: [])
-                let config = SCStreamConfiguration()
-                config.width = outputWidth
-                config.height = outputHeight
-                config.showsCursor = false
-                config.capturesAudio = false
-                let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-                guard let data = makeImageData(from: image, options: options) else {
-                    throw ScreenDriverError("Could not encode the screenshot as \(options.format.label.uppercased()).")
-                }
-                return CapturedImage(data: data, width: image.width, height: image.height)
+            let content = try await contentCache.content()
+            let scDisplay: SCDisplay?
+            if let match = content.displays.first(where: { $0.displayID == displayID }) {
+                scDisplay = match
+            } else if request.display == nil {
+                scDisplay = content.displays.first
+            } else {
+                scDisplay = nil
             }
+            guard let scDisplay else {
+                throw ScreenDriverError("Display \(displayID) is not available for capture.")
+            }
+            let filter = SCContentFilter(display: scDisplay, excludingWindows: [])
+            let config = SCStreamConfiguration()
+            config.width = outputWidth
+            config.height = outputHeight
+            config.showsCursor = false
+            config.capturesAudio = false
+            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            let captured = try await makeCapturedImage(from: image, options: options)
             let saved = try saveCapture(captured.data, prefix: "screen", options: options)
             return .success(jsonObject([
                 ("path", .string(saved.path)),
@@ -155,7 +163,7 @@ extension SystemScreenDriver {
         }
     }
 
-    func captureWindow(_ request: ScreenRequest) -> ScreenResult {
+    func captureWindow(_ request: ScreenRequest) async -> ScreenResult {
         _ = NSApplication.shared
         guard let windowID = request.windowID else {
             return .failure("'window_id' is required for capture_window.")
@@ -182,29 +190,24 @@ extension SystemScreenDriver {
         )
         let contentCache = self.contentCache
         do {
-            let captured = try runSyncCapture { () -> CapturedImage in
-                var content = try await contentCache.content()
-                var window = content.windows.first(where: { $0.windowID == windowID })
-                if window == nil {
-                    contentCache.invalidate()
-                    content = try await contentCache.content()
-                    window = content.windows.first(where: { $0.windowID == windowID })
-                }
-                guard let window else {
-                    throw ScreenDriverError("Window \(windowID) is not available for capture (it may be minimized or not capturable).")
-                }
-                let filter = SCContentFilter(desktopIndependentWindow: window)
-                let config = SCStreamConfiguration()
-                config.width = dimensions.width
-                config.height = dimensions.height
-                config.showsCursor = false
-                config.capturesAudio = false
-                let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-                guard let data = makeImageData(from: image, options: options) else {
-                    throw ScreenDriverError("Could not encode the screenshot as \(options.format.label.uppercased()).")
-                }
-                return CapturedImage(data: data, width: image.width, height: image.height)
+            var content = try await contentCache.content()
+            var window = content.windows.first(where: { $0.windowID == windowID })
+            if window == nil {
+                contentCache.invalidate()
+                content = try await contentCache.content()
+                window = content.windows.first(where: { $0.windowID == windowID })
             }
+            guard let window else {
+                throw ScreenDriverError("Window \(windowID) is not available for capture (it may be minimized or not capturable).")
+            }
+            let filter = SCContentFilter(desktopIndependentWindow: window)
+            let config = SCStreamConfiguration()
+            config.width = dimensions.width
+            config.height = dimensions.height
+            config.showsCursor = false
+            config.capturesAudio = false
+            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            let captured = try await makeCapturedImage(from: image, options: options)
             let saved = try saveCapture(captured.data, prefix: "window-\(windowID)", options: options)
             return .success(jsonObject([
                 ("path", .string(saved.path)),
@@ -229,7 +232,7 @@ extension SystemScreenDriver {
         }
     }
 
-    func captureRegion(_ request: ScreenRequest) -> ScreenResult {
+    func captureRegion(_ request: ScreenRequest) async -> ScreenResult {
         _ = NSApplication.shared
         guard let x = request.x, let y = request.y,
               let width = request.width, let height = request.height,
@@ -267,25 +270,20 @@ extension SystemScreenDriver {
         let outputHeight = dimensions.height
         let contentCache = self.contentCache
         do {
-            let captured = try runSyncCapture { () -> CapturedImage in
-                let content = try await contentCache.content()
-                guard let scDisplay = content.displays.first(where: { $0.displayID == displayID })
-                    ?? content.displays.first(where: { $0.displayID == CGMainDisplayID() }) else {
-                    throw ScreenDriverError("Display \(displayID) is not available for capture.")
-                }
-                let filter = SCContentFilter(display: scDisplay, excludingWindows: [])
-                let config = SCStreamConfiguration()
-                config.sourceRect = localRect
-                config.width = outputWidth
-                config.height = outputHeight
-                config.showsCursor = false
-                config.capturesAudio = false
-                let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-                guard let data = makeImageData(from: image, options: options) else {
-                    throw ScreenDriverError("Could not encode the screenshot as \(options.format.label.uppercased()).")
-                }
-                return CapturedImage(data: data, width: image.width, height: image.height)
+            let content = try await contentCache.content()
+            guard let scDisplay = content.displays.first(where: { $0.displayID == displayID })
+                ?? content.displays.first(where: { $0.displayID == CGMainDisplayID() }) else {
+                throw ScreenDriverError("Display \(displayID) is not available for capture.")
             }
+            let filter = SCContentFilter(display: scDisplay, excludingWindows: [])
+            let config = SCStreamConfiguration()
+            config.sourceRect = localRect
+            config.width = outputWidth
+            config.height = outputHeight
+            config.showsCursor = false
+            config.capturesAudio = false
+            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            let captured = try await makeCapturedImage(from: image, options: options)
             let saved = try saveCapture(captured.data, prefix: "region", options: options)
             return .success(jsonObject([
                 ("path", .string(saved.path)),

@@ -50,9 +50,12 @@ public enum ScreenClient {
             }
             if sent.connectedPath != nil {
                 // The request reached the app; never resend it (capture/OCR may
-                // still be running) — just report the timeout clearly.
-                let seconds = Double(min(socketTimeout, remaining)) / 1000.0
-                return ScreenResult.failure(String(format: "Timed out waiting for Super Agent after %.1fs.", seconds))
+                // still be running) — report the actual failure clearly.
+                if sent.error == "timed out waiting for response" {
+                    let seconds = Double(min(socketTimeout, remaining)) / 1000.0
+                    return ScreenResult.failure(String(format: "Timed out waiting for Super Agent after %.1fs.", seconds))
+                }
+                return ScreenResult.failure(sent.error ?? "Super Agent returned an invalid response")
             }
             if launchIfNeeded, !launched {
                 launched = true

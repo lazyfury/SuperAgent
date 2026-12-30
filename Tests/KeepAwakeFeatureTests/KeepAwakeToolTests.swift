@@ -77,9 +77,9 @@ struct KeepAwakeToolTests {
         #expect(stack.tool.popoverSize == AwakePanelView.contentSize)
     }
 
-    @Test func codexLifecycleCreatesRefreshesAndReleasesLease() {
+    @Test func codexLifecycleCreatesRefreshesAndReleasesLease() async {
         let stack = TestStack()
-        let begin = stack.tool.handleHookRequest(IPCRequest(
+        let begin = await stack.tool.handleHookRequest(IPCRequest(
             op: "event", tool: "keep-awake", agent: "codex", event: "UserPromptSubmit", session: "s1", pid: 100
         ))
         #expect(begin.ok)
@@ -89,13 +89,13 @@ struct KeepAwakeToolTests {
         #expect(stack.coordinator.leases.first?.key == "codex:s1")
         #expect(stack.coordinator.leases.first?.pid == 100)
 
-        let refresh = stack.tool.handleHookRequest(IPCRequest(
+        let refresh = await stack.tool.handleHookRequest(IPCRequest(
             op: "event", tool: "keep-awake", agent: "codex", event: "PreToolUse", session: "s1", pid: 100
         ))
         #expect(refresh.need == "refresh")
         #expect(stack.driver.acquired.count == 1)
 
-        let end = stack.tool.handleHookRequest(IPCRequest(
+        let end = await stack.tool.handleHookRequest(IPCRequest(
             op: "event", tool: "keep-awake", agent: "codex", event: "Stop", session: "s1", pid: 100
         ))
         #expect(end.need == "release")
@@ -103,26 +103,26 @@ struct KeepAwakeToolTests {
         #expect(stack.driver.released == 1)
     }
 
-    @Test func ignoredEventAndSessionStartSetting() {
+    @Test func ignoredEventAndSessionStartSetting() async {
         let stack = TestStack()
-        let ignored = stack.tool.handleHookRequest(IPCRequest(
+        let ignored = await stack.tool.handleHookRequest(IPCRequest(
             op: "event", tool: "keep-awake", agent: "codex", event: "SessionStart", session: "s1"
         ))
         #expect(ignored.need == "none")
         #expect(stack.coordinator.leases.isEmpty)
 
         stack.settings.keepAwakeOnSessionStart = true
-        let started = stack.tool.handleHookRequest(IPCRequest(
+        let started = await stack.tool.handleHookRequest(IPCRequest(
             op: "event", tool: "keep-awake", agent: "codex", event: "SessionStart", session: "s1"
         ))
         #expect(started.need == "acquire")
         #expect(stack.coordinator.isActive)
     }
 
-    @Test func disabledAgentsAreIgnored() {
+    @Test func disabledAgentsAreIgnored() async {
         let stack = TestStack()
         stack.settings.agentsEnabled = false
-        let response = stack.tool.handleHookRequest(IPCRequest(
+        let response = await stack.tool.handleHookRequest(IPCRequest(
             op: "event", tool: "keep-awake", agent: "codex", event: "UserPromptSubmit", session: "s1", pid: 1
         ))
         #expect(response.ok)
@@ -130,48 +130,54 @@ struct KeepAwakeToolTests {
         #expect(stack.coordinator.leases.isEmpty)
     }
 
-    @Test func sessionKeyFallbacksAndAgentNormalization() {
+    @Test func sessionKeyFallbacksAndAgentNormalization() async {
         let stack = TestStack()
-        _ = stack.tool.handleHookRequest(IPCRequest(
+        _ = await stack.tool.handleHookRequest(IPCRequest(
             op: "event", tool: "keep-awake", agent: "pi", event: "agent_start", session: nil, pid: 321
         ))
         #expect(stack.coordinator.leases.first?.key == "pi:pid-321")
 
-        _ = stack.tool.handleHookRequest(IPCRequest(
+        _ = await stack.tool.handleHookRequest(IPCRequest(
             op: "event", tool: "keep-awake", agent: "pi", event: "agent_start", session: "  ", pid: nil
         ))
         #expect(stack.coordinator.leases.contains { $0.key == "pi:default" })
 
-        _ = stack.tool.handleHookRequest(IPCRequest(
+        _ = await stack.tool.handleHookRequest(IPCRequest(
             op: "event", tool: "keep-awake", agent: "Claude", event: "UserPromptSubmit", session: "c1", pid: 9
         ))
         #expect(stack.coordinator.leases.first { $0.key == "claude-code:c1" }?.agent == "claude-code")
     }
 
-    @Test func invalidHookRequestIsRejected() {
+    @Test func invalidHookRequestIsRejected() async {
         let stack = TestStack()
-        let response = stack.tool.handleHookRequest(IPCRequest(op: "event", tool: "keep-awake", agent: "codex"))
+        let response = await stack.tool.handleHookRequest(IPCRequest(op: "event", tool: "keep-awake", agent: "codex"))
         #expect(!response.ok)
     }
 
-    @Test func piAndOpenCodeEventNamesMapToLeases() {
+    @Test func piAndOpenCodeEventNamesMapToLeases() async {
         let pi = TestStack()
-        #expect(pi.tool.handleHookRequest(IPCRequest(op: "event", tool: "keep-awake", agent: "pi", event: "agent_start", pid: 5)).need == "acquire")
-        #expect(pi.tool.handleHookRequest(IPCRequest(op: "event", tool: "keep-awake", agent: "pi", event: "tool_execution_start", pid: 5)).need == "refresh")
-        #expect(pi.tool.handleHookRequest(IPCRequest(op: "event", tool: "keep-awake", agent: "pi", event: "agent_settled", pid: 5)).need == "release")
+        let piStart = await pi.tool.handleHookRequest(IPCRequest(op: "event", tool: "keep-awake", agent: "pi", event: "agent_start", pid: 5))
+        #expect(piStart.need == "acquire")
+        let piRefresh = await pi.tool.handleHookRequest(IPCRequest(op: "event", tool: "keep-awake", agent: "pi", event: "tool_execution_start", pid: 5))
+        #expect(piRefresh.need == "refresh")
+        let piEnd = await pi.tool.handleHookRequest(IPCRequest(op: "event", tool: "keep-awake", agent: "pi", event: "agent_settled", pid: 5))
+        #expect(piEnd.need == "release")
         #expect(!pi.coordinator.isActive)
 
         let oc = TestStack()
-        #expect(oc.tool.handleHookRequest(IPCRequest(op: "event", tool: "keep-awake", agent: "opencode", event: "session_busy", session: "ses_1", pid: 9)).need == "acquire")
-        #expect(oc.tool.handleHookRequest(IPCRequest(op: "event", tool: "keep-awake", agent: "opencode", event: "session_refresh", session: "ses_1", pid: 9)).need == "refresh")
-        #expect(oc.tool.handleHookRequest(IPCRequest(op: "event", tool: "keep-awake", agent: "opencode", event: "session_idle", session: "ses_1", pid: 9)).need == "release")
+        let ocStart = await oc.tool.handleHookRequest(IPCRequest(op: "event", tool: "keep-awake", agent: "opencode", event: "session_busy", session: "ses_1", pid: 9))
+        #expect(ocStart.need == "acquire")
+        let ocRefresh = await oc.tool.handleHookRequest(IPCRequest(op: "event", tool: "keep-awake", agent: "opencode", event: "session_refresh", session: "ses_1", pid: 9))
+        #expect(ocRefresh.need == "refresh")
+        let ocEnd = await oc.tool.handleHookRequest(IPCRequest(op: "event", tool: "keep-awake", agent: "opencode", event: "session_idle", session: "ses_1", pid: 9))
+        #expect(ocEnd.need == "release")
         #expect(!oc.coordinator.isActive)
     }
 
-    @Test func menuBarTitleReflectsAgentActivity() {
+    @Test func menuBarTitleReflectsAgentActivity() async {
         let stack = TestStack()
         #expect(stack.tool.menuBarTitle == "")
-        _ = stack.tool.handleHookRequest(IPCRequest(
+        _ = await stack.tool.handleHookRequest(IPCRequest(
             op: "event", tool: "keep-awake", agent: "codex", event: "UserPromptSubmit", session: "s1", pid: 1
         ))
         #expect(stack.tool.menuBarTitle == "AI")

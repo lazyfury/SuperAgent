@@ -8,14 +8,23 @@ import Foundation
 ///
 /// The handler is transport-independent so it can be unit-tested: feed it one
 /// line and inspect the response line.
-public final class SuperAgentMCPHandler {
+public final class SuperAgentMCPHandler: @unchecked Sendable {
     public typealias AskHandler = (HumanHelpRequest) -> HumanHelpClient.Result
     public typealias CaptureHandler = (ScreenRequest) -> ScreenResult
     public typealias OCRHandler = (ScreenRequest) -> ScreenResult
 
+    /// Protocol versions this server accepts; if a client asks for an unknown
+    /// version we negotiate down to the newest one we implement instead of
+    /// echoing an unsupported string back.
+    public static let supportedProtocolVersions = ["2024-11-05", "2025-03-26", "2025-06-18"]
+    public static let latestProtocolVersion = "2025-06-18"
+
     private let ask: AskHandler
     private let capture: CaptureHandler
     private let ocr: OCRHandler
+    /// `tools/call` may run concurrently on separate tasks, so session state is
+    /// guarded by a lock.
+    private let stateLock = NSLock()
     private var clientName: String?
     private var protocolVersion = "2024-11-05"
     /// Cached Screen Recording availability for this MCP session. `nil` means
@@ -33,7 +42,7 @@ public final class SuperAgentMCPHandler {
     """
 
     public init(
-        ask: @escaping AskHandler = { HumanHelpClient.ask($0) },
+        ask: @escaping AskHandler = { HumanHelpClient.ask($0, isCancelled: { Task.isCancelled }) },
         capture: @escaping CaptureHandler = { ScreenClient.perform($0) },
         ocr: @escaping OCRHandler = { ScreenClient.perform($0) }
     ) {
@@ -109,13 +118,18 @@ public final class SuperAgentMCPHandler {
         switch method {
         case "initialize":
             let requested = params["protocolVersion"] as? String ?? "2024-11-05"
-            protocolVersion = requested
-            if let clientInfo = params["clientInfo"] as? [String: Any],
-               let name = clientInfo["name"] as? String, !name.isEmpty {
-                clientName = String(name.prefix(64))
+            let negotiated = Self.supportedProtocolVersions.contains(requested)
+                ? requested
+                : Self.latestProtocolVersion
+            stateLock.withLock {
+                protocolVersion = negotiated
+                if let clientInfo = params["clientInfo"] as? [String: Any],
+                   let name = clientInfo["name"] as? String, !name.isEmpty {
+                    clientName = String(name.prefix(64))
+                }
             }
             let result: [String: Any] = [
-                "protocolVersion": requested,
+                "protocolVersion": negotiated,
                 "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": [
                     "name": CLIPaths.mcpServerName,
@@ -206,7 +220,7 @@ public final class SuperAgentMCPHandler {
             steps: steps,
             anchor: anchor,
             timeout: number(args["timeout_seconds"]),
-            agent: clientName ?? (args["agent"] as? String) ?? "mcp"
+            agent: currentClientName() ?? (args["agent"] as? String) ?? "mcp"
         )
         guard let normalized = request.normalized() else {
             return encodeToolResult(id: id, text: "Error: 'message' is required.", isError: true)
@@ -238,7 +252,7 @@ public final class SuperAgentMCPHandler {
         isCapture: Bool
     ) -> Data? {
         let requiresPermission = Self.screenRecordingTools.contains(name)
-        if requiresPermission, screenRecordingAvailable == false {
+        if requiresPermission, cachedScreenRecordingAvailable() == false {
             return encodePermissionUnavailable(id: id, tool: name, underlyingError: nil)
         }
 
@@ -262,7 +276,7 @@ public final class SuperAgentMCPHandler {
         if result.ok {
             if name == "permissions",
                let granted = result.data?.objectValue?["screen_recording"]?.boolValue {
-                screenRecordingAvailable = granted
+                setScreenRecordingAvailable(granted)
                 let data = annotatedPermissionData(result.data ?? .object([:]), granted: granted)
                 let structured = data.objectValue?.mapValues { $0.toAny() }
                 return encodeToolResult(
@@ -273,7 +287,7 @@ public final class SuperAgentMCPHandler {
                 )
             }
             if requiresPermission {
-                screenRecordingAvailable = true
+                setScreenRecordingAvailable(true)
             }
             let data = result.data ?? .object([:])
             let structured = data.objectValue?.mapValues { $0.toAny() }
@@ -286,7 +300,7 @@ public final class SuperAgentMCPHandler {
         }
         if requiresPermission || name == "permissions",
            Self.isScreenRecordingPermissionError(result.error) {
-            screenRecordingAvailable = false
+            setScreenRecordingAvailable(false)
             return encodePermissionUnavailable(id: id, tool: name, underlyingError: result.error)
         }
         return encodeToolResult(
@@ -320,7 +334,7 @@ public final class SuperAgentMCPHandler {
     }
 
     private func annotatingAvailability(_ tool: [String: Any]) -> [String: Any] {
-        guard screenRecordingAvailable == false,
+        guard cachedScreenRecordingAvailable() == false,
               let name = tool["name"] as? String,
               Self.screenRecordingTools.contains(name) else {
             return tool
@@ -353,6 +367,20 @@ public final class SuperAgentMCPHandler {
             "guidance": Self.screenRecordingGuidance,
         ]
         return encodeToolResult(id: id, text: text, isError: true, structured: structured)
+    }
+
+    // MARK: State
+
+    private func currentClientName() -> String? {
+        stateLock.withLock { clientName }
+    }
+
+    private func cachedScreenRecordingAvailable() -> Bool? {
+        stateLock.withLock { screenRecordingAvailable }
+    }
+
+    private func setScreenRecordingAvailable(_ value: Bool?) {
+        stateLock.withLock { screenRecordingAvailable = value }
     }
 
     // MARK: Encoding

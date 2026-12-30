@@ -3,12 +3,15 @@ import AgentHookKit
 import Darwin
 import Foundation
 
-/// Listens on a UNIX domain socket and feeds hook events into the coordinator.
-/// All work happens on the main actor; local clients write a tiny request line
-/// immediately, so per-connection reads are bounded (200 ms).
-@MainActor
-public final class AgentLeaseServer {
-    public typealias Handler = @MainActor (IPCRequest) -> IPCResponse
+/// Listens on a UNIX domain socket and feeds hook requests into an async
+/// handler.
+///
+/// Socket I/O runs on private queues (never the main actor) so a slow client or
+/// a long-running screen capture/OCR request cannot freeze the app UI or block
+/// other connections. Each connection is read, dispatched and answered
+/// independently; in-flight work is bounded to avoid thread/FD exhaustion.
+public final class AgentLeaseServer: @unchecked Sendable {
+    public typealias Handler = @Sendable (IPCRequest) async -> IPCResponse
 
     public enum ServerError: Error, LocalizedError, Equatable {
         case alreadyRunning
@@ -29,17 +32,35 @@ public final class AgentLeaseServer {
 
     private let socketPath: String
     private let handler: Handler
+    private let lifecycleLock = NSLock()
+    private let stateLock = NSLock()
+    private let queue = DispatchQueue(label: "com.suke.superagent.ipc.server")
+    private let clientQueue = DispatchQueue(label: "com.suke.superagent.ipc.clients", attributes: .concurrent)
+
     private var listenFD: Int32 = -1
+    private var lockFD: Int32 = -1
     private var source: DispatchSourceRead?
-    public private(set) var isRunning = false
+    private var activeConnections = 0
+    private var _isRunning = false
+
+    public static let maxConcurrentConnections = 32
 
     public init(socketURL: URL = SocketPath.defaultSocketURL(), handler: @escaping Handler) {
         self.socketPath = socketURL.path
         self.handler = handler
     }
 
+    public var isRunning: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return _isRunning
+    }
+
     public func start() throws {
+        lifecycleLock.lock()
+        defer { lifecycleLock.unlock() }
         guard !isRunning else { return }
+
         let fm = FileManager.default
         let directory = URL(fileURLWithPath: socketPath).deletingLastPathComponent()
         do {
@@ -49,57 +70,105 @@ public final class AgentLeaseServer {
             throw ServerError.system(error.localizedDescription)
         }
 
-        // Refuse to steal the socket from a live instance.
+        // Serialize concurrent starts with an advisory lock. Without it, two
+        // processes can both pass the "socket not connectable" check, and the
+        // second one can unlink the first one's freshly bound socket.
+        let lockPath = socketPath + ".lock"
+        let lfd = open(lockPath, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+        guard lfd >= 0 else {
+            throw ServerError.system("open(\(lockPath)) errno \(errno)")
+        }
+        if flock(lfd, LOCK_EX | LOCK_NB) != 0 {
+            let code = errno
+            close(lfd)
+            if code == EWOULDBLOCK || code == EAGAIN {
+                throw ServerError.alreadyRunning
+            }
+            throw ServerError.system("flock() errno \(code)")
+        }
+        chmod(lockPath, 0o600)
+
+        func releaseLock() {
+            flock(lfd, LOCK_UN)
+            close(lfd)
+        }
+
+        // Refuse to steal the socket from a live instance that predates the
+        // lock file (or was started by another tool).
         if fm.fileExists(atPath: socketPath), Self.canConnect(path: socketPath) {
+            releaseLock()
             throw ServerError.alreadyRunning
         }
         unlink(socketPath)
 
         guard let address = UnixSocketAddress(path: socketPath) else {
+            releaseLock()
             throw ServerError.socketPathTooLong
         }
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else { throw ServerError.system("socket() errno \(errno)") }
+        guard fd >= 0 else {
+            let code = errno
+            releaseLock()
+            throw ServerError.system("socket() errno \(code)")
+        }
 
         let bindResult = address.withSockaddr { bind(fd, $0, $1) }
         guard bindResult == 0 else {
             let code = errno
             close(fd)
+            releaseLock()
             throw ServerError.system("bind() errno \(code)")
         }
         chmod(socketPath, 0o600)
-        guard listen(fd, 16) == 0 else {
+        guard listen(fd, 64) == 0 else {
             let code = errno
             close(fd)
             unlink(socketPath)
+            releaseLock()
             throw ServerError.system("listen() errno \(code)")
         }
         let flags = fcntl(fd, F_GETFL, 0)
         _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
 
-        let src = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
+        let src = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         src.setEventHandler { [weak self] in
-            MainActor.assumeIsolated {
-                self?.acceptPending()
-            }
+            self?.acceptPending(listenFD: fd)
         }
         src.setCancelHandler {
             close(fd)
         }
         src.resume()
 
+        stateLock.lock()
         listenFD = fd
+        lockFD = lfd
         source = src
-        isRunning = true
+        _isRunning = true
+        stateLock.unlock()
     }
 
     public func stop() {
-        guard isRunning else { return }
-        isRunning = false
-        listenFD = -1
-        source?.cancel()
+        lifecycleLock.lock()
+        defer { lifecycleLock.unlock() }
+        stateLock.lock()
+        guard _isRunning else {
+            stateLock.unlock()
+            return
+        }
+        _isRunning = false
+        let src = source
         source = nil
+        listenFD = -1
+        let lfd = lockFD
+        lockFD = -1
+        stateLock.unlock()
+
+        src?.cancel()
         unlink(socketPath)
+        if lfd >= 0 {
+            flock(lfd, LOCK_UN)
+            close(lfd)
+        }
     }
 
     private static func canConnect(path: String) -> Bool {
@@ -110,8 +179,9 @@ public final class AgentLeaseServer {
         return address.withSockaddr { connect(fd, $0, $1) } == 0
     }
 
-    private func acceptPending() {
-        guard listenFD >= 0 else { return }
+    // MARK: Accept / dispatch
+
+    private func acceptPending(listenFD: Int32) {
         while true {
             var address = sockaddr_un()
             var length = socklen_t(MemoryLayout<sockaddr_un>.size)
@@ -124,16 +194,37 @@ public final class AgentLeaseServer {
                 if errno == EINTR { continue }
                 break
             }
-            handleConnection(clientFD)
+            guard beginConnection() else {
+                close(clientFD)
+                continue
+            }
+            clientQueue.async { [weak self] in
+                guard let self else { close(clientFD); return }
+                self.handleConnection(clientFD)
+            }
         }
     }
 
-    private func handleConnection(_ fd: Int32) {
-        defer { close(fd) }
+    private func beginConnection() -> Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard activeConnections < Self.maxConcurrentConnections else { return false }
+        activeConnections += 1
+        return true
+    }
 
-        // On macOS accepted sockets inherit O_NONBLOCK from the non-blocking
-        // listening socket. Responses can exceed the socket buffer (e.g. OCR
-        // boxes / large AX trees), so restore blocking mode for this connection.
+    private func endConnection() {
+        stateLock.lock()
+        activeConnections = max(0, activeConnections - 1)
+        stateLock.unlock()
+    }
+
+    /// Reads one request on a client queue thread, then awaits the async handler
+    /// and writes the response back on the client queue. Never blocks the main
+    /// actor.
+    private func handleConnection(_ fd: Int32) {
+        // On macOS accepted sockets may inherit O_NONBLOCK from the listening
+        // socket; restore blocking mode for the bounded read/write helpers.
         let currentFlags = fcntl(fd, F_GETFL, 0)
         if currentFlags >= 0 {
             _ = fcntl(fd, F_SETFL, currentFlags & ~O_NONBLOCK)
@@ -144,22 +235,39 @@ public final class AgentLeaseServer {
         var noSigPipe: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
 
-        // Only the current user may talk to us.
+        // Only the current user may talk to us. Fail closed if credentials
+        // cannot be verified.
         var uid: uid_t = 0
         var gid: gid_t = 0
-        if getpeereid(fd, &uid, &gid) == 0, uid != getuid() {
+        guard getpeereid(fd, &uid, &gid) == 0, uid == getuid() else {
+            finishConnection(fd, response: nil)
             return
         }
 
         guard let line = SocketIO.readLine(fd: fd, timeoutMs: 200, maxBytes: IPCCodec.maxLineBytes) else {
+            finishConnection(fd, response: nil)
             return
         }
         guard let request = IPCCodec.decode(IPCRequest.self, from: line) else {
-            writeResponse(IPCResponse(ok: false, error: "bad request"), to: fd)
+            finishConnection(fd, response: IPCResponse(ok: false, error: "bad request"))
             return
         }
-        let response = handler(request)
-        writeResponse(response, to: fd)
+
+        let handler = self.handler
+        Task {
+            let response = await handler(request)
+            self.clientQueue.async {
+                self.finishConnection(fd, response: response)
+            }
+        }
+    }
+
+    private func finishConnection(_ fd: Int32, response: IPCResponse?) {
+        if let response {
+            writeResponse(response, to: fd)
+        }
+        close(fd)
+        endConnection()
     }
 
     private func writeResponse(_ response: IPCResponse, to fd: Int32) {

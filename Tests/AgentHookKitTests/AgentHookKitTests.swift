@@ -182,18 +182,20 @@ struct InstallerTests {
 
         var root = try readJSON(hooksURL)
         #expect(root["custom"] as? [String: Bool] == ["keep": true])
-        #expect(commands(in: root, event: "SessionStart") == ["/bin/sh -c 'rex __internal session-start --agent codex'"])
+        #expect(commands(in: root, event: "SessionStart").contains("/bin/sh -c 'rex __internal session-start --agent codex'"))
         for event in CodexHooksInstaller.events {
-            let cmds = commands(in: root, event: event)
-            #expect(cmds.count == 1, "event \(event)")
-            #expect(cmds.first?.contains("/fake/keepawake hook --tool keep-awake --agent codex --event \(event)") == true)
+            let ours = commands(in: root, event: event).filter {
+                $0.contains("/fake/keepawake hook --tool keep-awake --agent codex --event \(event)")
+            }
+            #expect(ours.count == 1, "event \(event)")
         }
 
         // Idempotent reinstall
         try installer.install(cliPath: "/fake/keepawake", home: home)
         root = try readJSON(hooksURL)
         for event in CodexHooksInstaller.events {
-            #expect(commands(in: root, event: event).count == 1, "event \(event) duplicated")
+            let count = commands(in: root, event: event).filter { $0.contains("/fake/keepawake hook") }.count
+            #expect(count == 1, "event \(event) duplicated")
         }
 
         // Uninstall restores the user content, leaving rex and custom keys intact
@@ -202,7 +204,7 @@ struct InstallerTests {
         #expect(root["custom"] as? [String: Bool] == ["keep": true])
         #expect(commands(in: root, event: "SessionStart") == ["/bin/sh -c 'rex __internal session-start --agent codex'"])
         for event in CodexHooksInstaller.events {
-            #expect(commands(in: root, event: event).isEmpty)
+            #expect(commands(in: root, event: event).filter { $0.contains("/fake/keepawake hook") }.isEmpty)
             #expect(root["hooks"] != nil)
         }
         #expect(installer.status(cliPath: "/fake/keepawake", home: home).state == .notInstalled)

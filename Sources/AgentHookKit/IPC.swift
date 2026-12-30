@@ -83,8 +83,9 @@ public struct IPCResponse: Codable, Sendable, Equatable {
 
 public enum IPCCodec {
     /// Screen results (OCR boxes, data URLs) and human-help requests can be larger
-    /// than the original 4 KB hook payload limit.
-    public static let maxLineBytes = 512 * 1024
+    /// than the original 4 KB hook payload limit. OCR is capped before sending,
+    /// and this limit leaves headroom for boxes=true and larger max_chars values.
+    public static let maxLineBytes = 2 * 1024 * 1024
 
     public static func encodeLine<T: Encodable>(_ value: T) throws -> Data {
         let encoder = JSONEncoder()
@@ -139,18 +140,54 @@ public enum SocketPath {
                 .appendingPathComponent("AgentHelper", isDirectory: true)
                 .appendingPathComponent(socketFileName)
         )
-        let containers = homeDirectory.appendingPathComponent("Library/Containers", isDirectory: true)
-        if let entries = try? FileManager.default.contentsOfDirectory(at: containers, includingPropertiesForKeys: nil) {
-            for entry in entries where entry.lastPathComponent.lowercased().contains("superagent")
-                || entry.lastPathComponent.lowercased().contains("agenthelper")
-                || entry.lastPathComponent.lowercased().contains("keepawake") {
-                let sandboxed = entry
-                    .appendingPathComponent("Data/Library/Application Support", isDirectory: true)
-                    .appendingPathComponent(appSupportSubdirectory, isDirectory: true)
-                    .appendingPathComponent(socketFileName)
-                if !urls.contains(sandboxed) { urls.append(sandboxed) }
-            }
+        for sandboxed in containerCandidateURLs(homeDirectory: homeDirectory) where !urls.contains(sandboxed) {
+            urls.append(sandboxed)
         }
         return urls
+    }
+
+    /// Enumerating `~/Library/Containers` is comparatively expensive and was
+    /// previously repeated on every status poll / hook invocation. The result is
+    /// cached for the lifetime of the process (the app is unsandboxed, so these
+    /// candidates are only a compatibility fallback).
+    private static let containerCache = ContainerCandidateCache()
+
+    private static func containerCandidateURLs(homeDirectory: URL) -> [URL] {
+        containerCache.urls(for: homeDirectory)
+    }
+
+    private final class ContainerCandidateCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cache: [String: [URL]] = [:]
+
+        func urls(for homeDirectory: URL) -> [URL] {
+            let key = homeDirectory.standardizedFileURL.path
+            lock.lock()
+            if let cached = cache[key] {
+                lock.unlock()
+                return cached
+            }
+            lock.unlock()
+
+            var urls: [URL] = []
+            let containers = homeDirectory.appendingPathComponent("Library/Containers", isDirectory: true)
+            if let entries = try? FileManager.default.contentsOfDirectory(at: containers, includingPropertiesForKeys: nil) {
+                for entry in entries where entry.lastPathComponent.lowercased().contains("superagent")
+                    || entry.lastPathComponent.lowercased().contains("agenthelper")
+                    || entry.lastPathComponent.lowercased().contains("keepawake") {
+                    urls.append(
+                        entry
+                            .appendingPathComponent("Data/Library/Application Support", isDirectory: true)
+                            .appendingPathComponent(SocketPath.appSupportSubdirectory, isDirectory: true)
+                            .appendingPathComponent(SocketPath.socketFileName)
+                    )
+                }
+            }
+
+            lock.lock()
+            cache[key] = urls
+            lock.unlock()
+            return urls
+        }
     }
 }

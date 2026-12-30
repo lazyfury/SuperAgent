@@ -179,7 +179,9 @@ public enum ScreenPermissionKind: String, Sendable, CaseIterable {
 /// System-side implementation (ScreenKit); tests inject a fake.
 @MainActor
 public protocol ScreenControlling: AnyObject {
-    func perform(_ request: ScreenRequest) -> ScreenResult
+    /// Executes a normalized request. Async so ScreenCaptureKit / Vision work
+    /// never blocks the main actor (and therefore the UI or other IPC clients).
+    func perform(_ request: ScreenRequest) async -> ScreenResult
     func permissions() -> ScreenPermissionStatus
     func requestPermission(_ kind: ScreenPermissionKind)
     func openPermissionSettings(_ kind: ScreenPermissionKind)

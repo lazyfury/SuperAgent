@@ -159,14 +159,14 @@ public struct ScreenMainView: View {
                 Spacer()
                 if !isOCR {
                     Button(L10n.t("List windows")) {
-                        _ = controller.handle(ScreenRequest(action: .listWindows))
+                        Task { _ = await controller.handle(ScreenRequest(action: .listWindows)) }
                     }
                     Button(L10n.t("Capture screen")) {
-                        _ = controller.handle(ScreenRequest(action: .captureScreen))
+                        Task { _ = await controller.handle(ScreenRequest(action: .captureScreen)) }
                     }
                 } else {
                     Button(L10n.t("OCR screen")) {
-                        _ = controller.handle(ScreenRequest(action: .ocrScreen))
+                        Task { _ = await controller.handle(ScreenRequest(action: .ocrScreen)) }
                     }
                 }
                 if !controller.history.isEmpty {

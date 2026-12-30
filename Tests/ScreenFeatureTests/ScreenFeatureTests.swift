@@ -12,7 +12,7 @@ private final class FakeScreenDriver: ScreenControlling {
     var requestedPermissions: [ScreenPermissionKind] = []
     var openedSettings: [ScreenPermissionKind] = []
 
-    func perform(_ request: ScreenRequest) -> ScreenResult {
+    func perform(_ request: ScreenRequest) async -> ScreenResult {
         performed.append(request)
         return result
     }
@@ -33,11 +33,11 @@ private final class FakeScreenDriver: ScreenControlling {
 
 @MainActor
 struct ScreenControllerTests {
-    @Test func normalizesAndRecordsCalls() {
+    @Test func normalizesAndRecordsCalls() async {
         let driver = FakeScreenDriver()
         let controller = ScreenToolController(kind: .capture, driver: driver)
 
-        let result = controller.handle(ScreenRequest(action: "  List_Windows ", app: "Safari"))
+        let result = await controller.handle(ScreenRequest(action: "  List_Windows ", app: "Safari"))
         #expect(result.ok)
         #expect(driver.performed.count == 1)
         #expect(driver.performed.first?.action == "list_windows")
@@ -47,7 +47,7 @@ struct ScreenControllerTests {
         #expect(controller.history.first?.ok == true)
         #expect(controller.history.first?.detail == "1 items")
 
-        let bad = controller.handle(ScreenRequest(action: "does_not_exist"))
+        let bad = await controller.handle(ScreenRequest(action: "does_not_exist"))
         #expect(!bad.ok)
         #expect(bad.error?.contains("Unknown action") == true)
         #expect(driver.performed.count == 1, "invalid actions must not reach the driver")
@@ -56,39 +56,41 @@ struct ScreenControllerTests {
         #expect(controller.history.first?.error?.contains("Unknown action") == true)
     }
 
-    @Test func historyIsCappedAndClearable() {
+    @Test func historyIsCappedAndClearable() async {
         let driver = FakeScreenDriver()
         let controller = ScreenToolController(kind: .capture, driver: driver)
         controller.maxHistory = 3
         for _ in 0..<5 {
-            _ = controller.handle(ScreenRequest(action: "list_windows"))
+            _ = await controller.handle(ScreenRequest(action: "list_windows"))
         }
         #expect(controller.history.count == 3)
         controller.clearHistory()
         #expect(controller.history.isEmpty)
     }
 
-    @Test func toolsOnlyHandleTheirOwnActions() {
+    @Test func toolsOnlyHandleTheirOwnActions() async {
         let driver = FakeScreenDriver()
         let capture = ScreenToolController(kind: .capture, driver: driver)
         let ocr = ScreenToolController(kind: .ocr, driver: driver)
 
-        let wrongForCapture = capture.handle(ScreenRequest(action: "ocr_screen"))
+        let wrongForCapture = await capture.handle(ScreenRequest(action: "ocr_screen"))
         #expect(!wrongForCapture.ok)
         #expect(wrongForCapture.error?.contains("OCR tool") == true)
         #expect(driver.performed.isEmpty)
 
-        let wrongForOCR = ocr.handle(ScreenRequest(action: "capture_screen"))
+        let wrongForOCR = await ocr.handle(ScreenRequest(action: "capture_screen"))
         #expect(!wrongForOCR.ok)
         #expect(wrongForOCR.error?.contains("Screen Capture tool") == true)
         #expect(driver.performed.isEmpty)
 
-        #expect(capture.handle(ScreenRequest(action: "capture_screen")).ok)
-        #expect(ocr.handle(ScreenRequest(action: "ocr_screen")).ok)
+        let captureResult = await capture.handle(ScreenRequest(action: "capture_screen"))
+        #expect(captureResult.ok)
+        let ocrResult = await ocr.handle(ScreenRequest(action: "ocr_screen"))
+        #expect(ocrResult.ok)
         #expect(driver.performed.map(\.action) == ["capture_screen", "ocr_screen"])
     }
 
-    @Test func captureDetailIncludesPathAndDimensions() {
+    @Test func captureDetailIncludesPathAndDimensions() async {
         let driver = FakeScreenDriver()
         driver.result = .success(.object([
             "path": .string("/tmp/shot.png"),
@@ -96,23 +98,23 @@ struct ScreenControllerTests {
             "height": .number(600),
         ]))
         let controller = ScreenToolController(kind: .capture, driver: driver)
-        let result = controller.handle(ScreenRequest(action: "capture_screen"))
+        let result = await controller.handle(ScreenRequest(action: "capture_screen"))
         #expect(result.ok)
         #expect(controller.history.first?.detail == "/tmp/shot.png (800×600 px)")
 
         driver.result = .failure("Screen Recording permission is required.")
-        let failed = controller.handle(ScreenRequest(action: "capture_window", windowID: 42))
+        let failed = await controller.handle(ScreenRequest(action: "capture_window", windowID: 42))
         #expect(!failed.ok)
         #expect(controller.history.first?.ok == false)
         #expect(controller.history.first?.error == "Screen Recording permission is required.")
         #expect(controller.history.first?.detail == nil)
     }
 
-    @Test func ocrDetailShowsCharacters() {
+    @Test func ocrDetailShowsCharacters() async {
         let driver = FakeScreenDriver()
         driver.result = .success(.object(["text": .string("hello world")]))
         let controller = ScreenToolController(kind: .ocr, driver: driver)
-        let result = controller.handle(ScreenRequest(action: "ocr_screen"))
+        let result = await controller.handle(ScreenRequest(action: "ocr_screen"))
         #expect(result.ok)
         #expect(controller.history.first?.detail == "11 chars")
 
@@ -121,7 +123,7 @@ struct ScreenControllerTests {
             "truncated": .bool(true),
             "lines": .array([]),
         ]))
-        _ = controller.handle(ScreenRequest(action: "ocr_screen"))
+        _ = await controller.handle(ScreenRequest(action: "ocr_screen"))
         #expect(controller.history.first?.detail == "5 chars (truncated)")
     }
 
@@ -170,7 +172,7 @@ struct ScreenToolTests {
         #expect(tool.status.isActive)
     }
 
-    @Test func hookRequestRoutesThroughController() {
+    @Test func hookRequestRoutesThroughController() async {
         let driver = FakeScreenDriver()
         let controller = ScreenToolController(kind: .capture, driver: driver)
         let tool = CaptureTool(controller: controller)
@@ -179,27 +181,27 @@ struct ScreenToolTests {
             tool: "screen-capture",
             screen: ScreenRequest(action: "list_windows")
         )
-        let response = tool.handleHookRequest(request)
+        let response = await tool.handleHookRequest(request)
         #expect(response.ok)
         #expect(response.error == nil)
         #expect(response.screen?.ok == true)
         #expect(driver.performed.first?.action == "list_windows")
 
-        let wrongOp = tool.handleHookRequest(IPCRequest(op: "ocr", screen: ScreenRequest(action: "list_windows")))
+        let wrongOp = await tool.handleHookRequest(IPCRequest(op: "ocr", screen: ScreenRequest(action: "list_windows")))
         #expect(!wrongOp.ok)
 
         driver.result = .failure("permission denied")
-        let failed = tool.handleHookRequest(IPCRequest(op: "capture", screen: ScreenRequest(action: "capture_screen")))
+        let failed = await tool.handleHookRequest(IPCRequest(op: "capture", screen: ScreenRequest(action: "capture_screen")))
         #expect(!failed.ok)
         #expect(failed.screen?.ok == false)
     }
 
-    @Test func ocrHookRequestRoutesThroughController() {
+    @Test func ocrHookRequestRoutesThroughController() async {
         let driver = FakeScreenDriver()
         driver.result = .success(.object(["text": .string("hello")]))
         let controller = ScreenToolController(kind: .ocr, driver: driver)
         let tool = OCRTool(controller: controller)
-        let response = tool.handleHookRequest(IPCRequest(
+        let response = await tool.handleHookRequest(IPCRequest(
             op: "ocr",
             tool: "ocr",
             screen: ScreenRequest(action: "ocr_screen")

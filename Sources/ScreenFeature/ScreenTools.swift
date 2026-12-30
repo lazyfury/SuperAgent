@@ -50,14 +50,14 @@ public final class CaptureTool: HelperTool, AgentHookHandling {
 
     public func stop() {}
 
-    public func handleHookRequest(_ request: IPCRequest) -> IPCResponse {
+    public func handleHookRequest(_ request: IPCRequest) async -> IPCResponse {
         guard request.op == "capture" else {
             return IPCResponse(ok: false, error: "bad request")
         }
         guard let capture = request.screen else {
             return IPCResponse(ok: false, error: "missing screen request")
         }
-        let result = controller.handle(capture)
+        let result = await controller.handle(capture)
         return IPCResponse(
             ok: result.ok,
             version: AppInfo.version,
@@ -113,14 +113,14 @@ public final class OCRTool: HelperTool, AgentHookHandling {
 
     public func stop() {}
 
-    public func handleHookRequest(_ request: IPCRequest) -> IPCResponse {
+    public func handleHookRequest(_ request: IPCRequest) async -> IPCResponse {
         guard request.op == "ocr" else {
             return IPCResponse(ok: false, error: "bad request")
         }
         guard let ocr = request.screen else {
             return IPCResponse(ok: false, error: "missing screen request")
         }
-        let result = controller.handle(ocr)
+        let result = await controller.handle(ocr)
         return IPCResponse(
             ok: result.ok,
             version: AppInfo.version,

@@ -3,6 +3,38 @@ import AppCore
 import Darwin
 import Foundation
 
+/// Turns termination signals into a cooperative cancellation flag checked by
+/// long-running CLI loops (e.g. `human ask`).
+final class SignalTrap: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    private var sources: [DispatchSourceSignal] = []
+
+    init(signals: [Int32]) {
+        for sig in signals {
+            signal(sig, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: .global(qos: .userInitiated))
+            source.setEventHandler { [weak self] in
+                self?.cancel()
+            }
+            source.resume()
+            sources.append(source)
+        }
+    }
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        lock.unlock()
+    }
+}
+
 enum CLI {
     static func run(_ rawArgs: [String]) -> Int32 {
         var args = rawArgs
@@ -112,7 +144,16 @@ enum CLI {
             isBeginish = true
         }
         if result.response == nil, result.connectedPath == nil, isBeginish, AppLauncher.launchIfPossible() {
-            result = HookClient.send(request, to: candidates, timeoutMs: 250)
+            // A cold app launch can take noticeably longer than the single
+            // 150 ms sleep inside AppLauncher. Retry briefly so the first
+            // `begin` event of a session is not lost while the socket is coming up.
+            let deadline = Date().addingTimeInterval(2.0)
+            repeat {
+                result = HookClient.send(request, to: candidates, timeoutMs: 250)
+                if result.response != nil || result.connectedPath != nil { break }
+                if Date() >= deadline { break }
+                Thread.sleep(forTimeInterval: 0.08)
+            } while true
         }
 
         if let response = result.response {
@@ -364,7 +405,15 @@ enum CLI {
                 timeout: timeout,
                 agent: flags["agent"] ?? "cli"
             )
-            let result = HumanHelpClient.ask(request, launchIfNeeded: true)
+            // Ctrl-C / SIGTERM must withdraw the pending request from the app
+            // instead of leaving a stale guidance card until its timeout.
+            let trap = SignalTrap(signals: [SIGINT, SIGTERM])
+            let result = HumanHelpClient.ask(
+                request,
+                launchIfNeeded: true,
+                isCancelled: { trap.isCancelled }
+            )
+            withExtendedLifetime(trap) {}
             return printHumanResult(result)
 
         case "status":

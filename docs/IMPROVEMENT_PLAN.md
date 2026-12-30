@@ -13,36 +13,36 @@
 
 ### 1.1 IPC 与截屏/OCR 异步化
 
-- [ ] `AgentLeaseServer` 移出主线程：accept/读写在专用队列，handler 改为 `async`，连接数设上限
-- [ ] 单实例加固：`flock` 锁文件避免并发启动 unlink/bind 竞态；`getpeereid` 失败直接拒绝
-- [ ] `ScreenControlling.perform`、`ScreenToolController.handle`、`AgentHookHandling` 改为 `async`
-- [ ] `SystemScreenDriver` 直接 `await` ScreenCaptureKit，移除 `runSyncCapture` 信号量；Vision/编码放后台任务
-- [ ] 更新相关单元测试并新增慢客户端/并发请求测试
+- [x] `AgentLeaseServer` 移出主线程：accept/读写在专用队列，handler 改为 `async`，连接数设上限
+- [x] 单实例加固：`flock` 锁文件避免并发启动 unlink/bind 竞态；`getpeereid` 失败直接拒绝
+- [x] `ScreenControlling.perform`、`ScreenToolController.handle`、`AgentHookHandling` 改为 `async`
+- [x] `SystemScreenDriver` 直接 `await` ScreenCaptureKit，移除 `runSyncCapture` 信号量；Vision/编码放后台任务
+- [x] 更新相关单元测试并新增慢客户端/并发请求测试
 
 ### 1.2 MCP 并发与取消
 
-- [ ] 新增 `MCPConcurrentDispatcher`：`tools/call` 在独立 Task 中并发执行，stdout 写入串行化
-- [ ] `notifications/cancelled` 取消对应任务；`HumanHelpClient.ask` 支持 `isCancelled` 并撤回 App 端请求
-- [ ] `SuperAgentMCPHandler` 线程安全（状态加锁），支持 MCP 协议版本协商
-- [ ] stdin EOF 时取消在途请求并短暂等待收尾
+- [x] 新增 `MCPConcurrentDispatcher`：`tools/call` 在独立 Task 中并发执行，stdout 写入串行化
+- [x] `notifications/cancelled` 取消对应任务；`HumanHelpClient.ask` 支持 `isCancelled` 并撤回 App 端请求
+- [x] `SuperAgentMCPHandler` 线程安全（状态加锁），支持 MCP 协议版本协商
+- [x] stdin EOF 时取消在途请求并短暂等待收尾
 
 ### 1.3 Hook / 集成可靠性
 
-- [ ] Codex / Claude Code 安装器加入 `SessionStart`，修复 `keepAwakeOnSessionStart` 无效问题
-- [ ] CLI `hook` 的 begin 类事件在冷启动 App 时有界重试（最长约 2s）
-- [ ] `SocketPath` 缓存容器目录候选，避免每次调用遍历 `~/Library/Containers`
-- [ ] `HumanHelpClient` 提交后固定使用已连接路径轮询，减少重复枚举
+- [x] Codex / Claude Code 安装器加入 `SessionStart`，修复 `keepAwakeOnSessionStart` 无效问题
+- [x] CLI `hook` 的 begin 类事件在冷启动 App 时有界重试（最长约 2s）
+- [x] `SocketPath` 缓存容器目录候选，避免每次调用遍历 `~/Library/Containers`
+- [x] `HumanHelpClient` 提交后固定使用已连接路径轮询，减少重复枚举
 
 ### 1.4 IPC 与大响应
 
-- [ ] OCR 结果在 App 服务端即按 `max_chars` 截断（保留客户端兜底）
-- [ ] 调大 IPC 单行上限并提高读缓冲；`HookClient` 区分超时/非法响应，`ScreenClient` 准确报错
-- [ ] `AgentLeaseServer` 非法 JSON 响应保持兼容
+- [x] OCR 结果在 App 服务端即按 `max_chars` 截断（保留客户端兜底）
+- [x] 调大 IPC 单行上限并提高读缓冲；`HookClient` 区分超时/非法响应，`ScreenClient` 准确报错
+- [x] `AgentLeaseServer` 非法 JSON 响应保持兼容
 
 ### 1.5 Human Help 生命周期
 
-- [ ] `HumanHelpController.records` 随历史淘汰清理，避免长驻内存增长
-- [ ] `human ask` CLI 捕获 SIGINT/SIGTERM，取消 App 端排队请求并退出
+- [x] `HumanHelpController.records` 随历史淘汰清理，避免长驻内存增长
+- [x] `human ask` CLI 捕获 SIGINT/SIGTERM，取消 App 端排队请求并退出
 
 ## 阶段 2：信任与安全
 

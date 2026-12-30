@@ -187,13 +187,13 @@ struct HumanHelpToolTests {
         #expect(tool.popoverSize == HumanHelpPopoverView.contentSize)
     }
 
-    @Test func ipcLifecycle() {
+    @Test func ipcLifecycle() async {
         let presenter = FakePresenter()
         let controller = HumanHelpController(presenter: presenter)
         let tool = HumanHelpTool(controller: controller)
 
         let request = HumanHelpRequest(message: "Tap Continue", steps: ["Open Settings"], anchor: HumanHelpAnchor(x: 50, y: 60))
-        let submitted = tool.handleHookRequest(IPCRequest(
+        let submitted = await tool.handleHookRequest(IPCRequest(
             op: "human", tool: "human", action: "request", humanRequest: request
         ))
         #expect(submitted.ok)
@@ -201,32 +201,35 @@ struct HumanHelpToolTests {
         #expect(tool.status.isActive == true)
         let id = submitted.humanHelp!.id
 
-        let status = tool.handleHookRequest(IPCRequest(
+        let status = await tool.handleHookRequest(IPCRequest(
             op: "human", tool: "human", action: "status", requestID: id
         ))
         #expect(status.ok)
         #expect(status.humanHelp?.state == .pending)
 
         presenter.resolveLast(.completed, "works")
-        let done = tool.handleHookRequest(IPCRequest(
+        let done = await tool.handleHookRequest(IPCRequest(
             op: "human", tool: "human", action: "status", requestID: id
         ))
         #expect(done.humanHelp?.state == .completed)
         #expect(done.humanHelp?.note == "works")
         #expect(tool.status.isActive == false)
 
-        let missing = tool.handleHookRequest(IPCRequest(
+        let missing = await tool.handleHookRequest(IPCRequest(
             op: "human", tool: "human", action: "request", humanRequest: HumanHelpRequest(message: "x")
         ))
         #expect(missing.ok)
-        let cancelled = tool.handleHookRequest(IPCRequest(
+        let cancelled = await tool.handleHookRequest(IPCRequest(
             op: "human", tool: "human", action: "cancel", requestID: missing.humanHelp!.id
         ))
         #expect(cancelled.humanHelp?.state == .cancelled)
 
-        #expect(!tool.handleHookRequest(IPCRequest(op: "event")).ok)
-        #expect(!tool.handleHookRequest(IPCRequest(op: "human", action: "dance")).ok)
-        #expect(!tool.handleHookRequest(IPCRequest(op: "human", action: "status", requestID: "nope")).ok)
+        let badOp = await tool.handleHookRequest(IPCRequest(op: "event"))
+        #expect(!badOp.ok)
+        let badAction = await tool.handleHookRequest(IPCRequest(op: "human", action: "dance"))
+        #expect(!badAction.ok)
+        let unknownID = await tool.handleHookRequest(IPCRequest(op: "human", action: "status", requestID: "nope"))
+        #expect(!unknownID.ok)
     }
 }
 

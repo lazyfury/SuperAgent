@@ -23,7 +23,9 @@ public enum HumanHelpClient {
     public static func ask(
         _ rawRequest: HumanHelpRequest,
         launchIfNeeded: Bool = true,
-        pollIntervalMs: Int = HumanHelpClient.pollIntervalMs
+        pollIntervalMs: Int = HumanHelpClient.pollIntervalMs,
+        candidateURLs: [URL]? = nil,
+        isCancelled: @escaping @Sendable () -> Bool = { false }
     ) -> Result {
         guard let request = rawRequest.normalized() else {
             return Result(error: "instruction message is empty")
@@ -35,11 +37,35 @@ public enum HumanHelpClient {
             action: "request",
             humanRequest: request
         )
-        guard let submitted = submitWithRetry(submitRequest, launchIfNeeded: launchIfNeeded) else {
+        let baseCandidates = candidateURLs ?? SocketPath.candidateSocketURLs()
+        guard let submission = submitWithRetry(
+            submitRequest,
+            candidateURLs: baseCandidates,
+            launchIfNeeded: launchIfNeeded && candidateURLs == nil
+        ) else {
             return Result(error: "Super Agent app is not reachable")
         }
+        let submitted = submission.response
         guard submitted.ok, let initial = submitted.humanHelp else {
             return Result(error: submitted.error ?? "Super Agent rejected the request")
+        }
+
+        // Poll the socket that accepted the submission instead of re-enumerating
+        // all candidates (and ~/Library/Containers) on every 250 ms tick.
+        let targets = submission.connectedPath.map { [URL(fileURLWithPath: $0)] } ?? baseCandidates
+
+        func withdrawPending() -> Result {
+            let cancel = IPCRequest(
+                op: "human",
+                tool: CLIPaths.humanToolID,
+                action: "cancel",
+                requestID: initial.id
+            )
+            let cancelled = HookClient.send(cancel, to: targets, timeoutMs: 500)
+            if let status = cancelled.response?.humanHelp {
+                return Result(status: status)
+            }
+            return Result(error: "Cancelled while waiting for the human")
         }
 
         let timeout = request.effectiveTimeout
@@ -49,14 +75,16 @@ public enum HumanHelpClient {
             if initial.state != .pending {
                 return Result(status: initial)
             }
+            if isCancelled() { return withdrawPending() }
             Thread.sleep(forTimeInterval: Double(max(20, pollIntervalMs)) / 1000.0)
+            if isCancelled() { return withdrawPending() }
             let statusRequest = IPCRequest(
                 op: "human",
                 tool: CLIPaths.humanToolID,
                 action: "status",
                 requestID: initial.id
             )
-            let result = HookClient.send(statusRequest, to: SocketPath.candidateSocketURLs(), timeoutMs: 600)
+            let result = HookClient.send(statusRequest, to: targets, timeoutMs: 600)
             if let response = result.response, response.ok, let status = response.humanHelp {
                 consecutiveFailures = 0
                 if status.state != .pending {
@@ -72,16 +100,8 @@ public enum HumanHelpClient {
         }
 
         // Best effort: withdraw the still-pending request from the UI.
-        let cancel = IPCRequest(
-            op: "human",
-            tool: CLIPaths.humanToolID,
-            action: "cancel",
-            requestID: initial.id
-        )
-        let cancelled = HookClient.send(cancel, to: SocketPath.candidateSocketURLs(), timeoutMs: 500)
-        if let status = cancelled.response?.humanHelp {
-            return Result(status: status)
-        }
+        let timedOut = withdrawPending()
+        if timedOut.status != nil { return timedOut }
         return Result(error: "Timed out waiting for the human")
     }
 
@@ -119,15 +139,25 @@ public enum HumanHelpClient {
         return Result(error: "Super Agent app is not reachable")
     }
 
+    private struct Submission {
+        let response: IPCResponse
+        let connectedPath: String?
+    }
+
     /// Retries the initial submission for a few seconds while a freshly
     /// launched app starts listening on the socket.
-    private static func submitWithRetry(_ request: IPCRequest, launchIfNeeded: Bool) -> IPCResponse? {
+    private static func submitWithRetry(
+        _ request: IPCRequest,
+        candidateURLs: [URL],
+        launchIfNeeded: Bool
+    ) -> Submission? {
         let deadline = Date().addingTimeInterval(6)
+        let candidates = candidateURLs
         var launched = false
         while Date() < deadline {
-            let result = HookClient.send(request, to: SocketPath.candidateSocketURLs(), timeoutMs: 700)
+            let result = HookClient.send(request, to: candidates, timeoutMs: 700)
             if let response = result.response {
-                return response
+                return Submission(response: response, connectedPath: result.connectedPath)
             }
             if launchIfNeeded, !launched {
                 // Only launch after a failed attempt, so a running app is never

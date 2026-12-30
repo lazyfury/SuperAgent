@@ -189,8 +189,15 @@ public final class HumanHelpController {
 
     private func appendHistory(_ status: HumanHelpStatus) {
         history.insert(status, at: 0)
-        if history.count > maxHistory {
-            history.removeLast(history.count - maxHistory)
+        let limit = max(0, maxHistory)
+        let overflow = history.count - limit
+        if overflow > 0 {
+            // Drop records that are no longer reachable via history/active so
+            // long-running apps do not accumulate every request forever.
+            for dropped in history.suffix(overflow) {
+                records.removeValue(forKey: dropped.id)
+            }
+            history.removeLast(overflow)
         }
     }
 

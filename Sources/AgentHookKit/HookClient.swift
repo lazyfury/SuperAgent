@@ -65,7 +65,7 @@ public enum SocketIO {
     public static func readLine(fd: Int32, timeoutMs: Int, maxBytes: Int) -> Data? {
         let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1000.0)
         var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 512)
+        var buffer = [UInt8](repeating: 0, count: 16 * 1024)
         while data.count < maxBytes {
             let remainingMs = Int(deadline.timeIntervalSinceNow * 1000.0)
             if remainingMs <= 0 { break }
@@ -143,7 +143,12 @@ public enum HookClient {
             shutdown(fd, SHUT_WR)
 
             let reply = SocketIO.readLine(fd: fd, timeoutMs: timeoutMs, maxBytes: IPCCodec.maxLineBytes)
-            let response = reply.flatMap { IPCCodec.decode(IPCResponse.self, from: $0) }
+            guard let reply else {
+                return Result(error: "timed out waiting for response", connectedPath: path)
+            }
+            guard let response = IPCCodec.decode(IPCResponse.self, from: reply) else {
+                return Result(error: "invalid response from Super Agent", connectedPath: path)
+            }
             return Result(response: response, error: nil, connectedPath: path)
         }
         return Result(error: lastError)

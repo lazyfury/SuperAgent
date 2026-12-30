@@ -9,7 +9,7 @@ public struct CodexHooksInstaller: HookInstaller {
     public let toolID: String
 
     public static let events = [
-        "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "SessionEnd", "Interrupt",
+        "SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "SessionEnd", "Interrupt",
     ]
 
     public init(toolID: String = CLIPaths.keepAwakeToolID) {
@@ -76,7 +76,7 @@ public struct ClaudeHooksInstaller: HookInstaller {
     public let toolID: String
 
     public static let events = [
-        "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "SessionEnd",
+        "SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "SessionEnd",
     ]
 
     public init(toolID: String = CLIPaths.keepAwakeToolID) {

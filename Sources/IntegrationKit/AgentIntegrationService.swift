@@ -39,7 +39,8 @@ public final class AgentIntegrationService {
     public func start() {
         guard server == nil else { return }
         let server = AgentLeaseServer(socketURL: socketURL) { [weak self] request in
-            self?.handle(request) ?? IPCResponse(ok: false, error: "unavailable")
+            guard let self else { return IPCResponse(ok: false, error: "unavailable") }
+            return await self.handle(request)
         }
         do {
             try server.start()
@@ -58,7 +59,7 @@ public final class AgentIntegrationService {
         server = nil
     }
 
-    public func handle(_ request: IPCRequest) -> IPCResponse {
+    public func handle(_ request: IPCRequest) async -> IPCResponse {
         guard request.v == 1 else {
             return IPCResponse(ok: false, error: "unsupported version")
         }
@@ -79,25 +80,25 @@ public final class AgentIntegrationService {
             guard let handler = handlers[toolID] else {
                 return IPCResponse(ok: true, need: "none", version: AppInfo.version)
             }
-            return handler.handleHookRequest(request)
+            return await handler.handleHookRequest(request)
         case "human":
             let toolID = (request.tool?.isEmpty == false) ? request.tool! : CLIPaths.humanToolID
             guard let handler = handlers[toolID] else {
                 return IPCResponse(ok: false, error: "Human help tool is unavailable")
             }
-            return handler.handleHookRequest(request)
+            return await handler.handleHookRequest(request)
         case "capture":
             let toolID = (request.tool?.isEmpty == false) ? request.tool! : CLIPaths.captureToolID
             guard let handler = handlers[toolID] else {
                 return IPCResponse(ok: false, error: "Screen Capture tool is unavailable")
             }
-            return handler.handleHookRequest(request)
+            return await handler.handleHookRequest(request)
         case "ocr":
             let toolID = (request.tool?.isEmpty == false) ? request.tool! : CLIPaths.ocrToolID
             guard let handler = handlers[toolID] else {
                 return IPCResponse(ok: false, error: "OCR tool is unavailable")
             }
-            return handler.handleHookRequest(request)
+            return await handler.handleHookRequest(request)
         default:
             return IPCResponse(ok: false, error: "bad request")
         }

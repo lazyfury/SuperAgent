@@ -54,7 +54,7 @@ public final class HumanHelpTool: HelperTool, AgentHookHandling {
 
     // MARK: AgentHookHandling
 
-    public func handleHookRequest(_ request: IPCRequest) -> IPCResponse {
+    public func handleHookRequest(_ request: IPCRequest) async -> IPCResponse {
         guard request.op == "human" else {
             return IPCResponse(ok: false, error: "bad request")
         }

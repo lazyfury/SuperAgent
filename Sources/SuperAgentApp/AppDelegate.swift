@@ -132,7 +132,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             pidStart: value("pidStart").flatMap(UInt64.init),
             ts: Date().timeIntervalSince1970
         )
-        _ = environment.integration.handle(request)
+        Task { @MainActor in
+            _ = await environment.integration.handle(request)
+        }
     }
 
     /// superagent://icon?show=0 hides the status item; show=1 brings it back.
