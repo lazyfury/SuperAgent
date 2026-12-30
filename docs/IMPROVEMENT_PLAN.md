@@ -46,11 +46,11 @@
 
 ## 阶段 2：信任与安全
 
-- [ ] 审计日志 `AuditLog`：JSONL、目录 0700/文件 0600、2MB 轮转；记录 screenshot / OCR / human help
-- [ ] CLI `superagent audit tail [--limit N]` 与 `superagent audit path`
-- [ ] 新增 `ka.agentScreenToolsEnabled` 开关：暂停 Agent 的截图/OCR 工具（返回明确错误并引导）
-- [ ] 设置 → 通用增加开关；菜单栏右键增加快捷复选；CLI `superagent screen-tools status|pause|resume`
-- [ ] 相关设置/暂停/审计测试
+- [x] 审计日志 `AuditLog`：JSONL、目录 0700/文件 0600、2MB 轮转；记录 screenshot / OCR / human help
+- [x] CLI `superagent audit tail [--limit N]` 与 `superagent audit path`
+- [x] 新增 `ka.agentScreenToolsEnabled` 开关：暂停 Agent 的截图/OCR 工具（返回明确错误并引导）
+- [x] 设置 → 通用增加开关；菜单栏右键增加快捷复选；CLI `superagent screen-tools status|pause|resume`
+- [x] 相关设置/暂停/审计测试
 
 ## 阶段 3：Agent 能力扩展
 

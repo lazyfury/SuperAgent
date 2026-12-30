@@ -30,6 +30,7 @@ struct SettingsStoreTests {
         #expect(store.agentMaxLease == 43200)
         #expect(store.showAgentBadge == true)
         #expect(store.keepAwakeOnSessionStart == false)
+        #expect(store.agentScreenToolsEnabled == true)
     }
 
     @Test func valuesPersistAcrossStoreInstances() {
@@ -52,6 +53,7 @@ struct SettingsStoreTests {
         first.agentMaxLease = 3600
         first.showAgentBadge = false
         first.keepAwakeOnSessionStart = true
+        first.agentScreenToolsEnabled = false
 
         let second = SettingsStore(defaults: defaults)
         #expect(second.defaultMode == .systemOnly)
@@ -69,6 +71,8 @@ struct SettingsStoreTests {
         #expect(second.agentMaxLease == 3600)
         #expect(second.showAgentBadge == false)
         #expect(second.keepAwakeOnSessionStart == true)
+        #expect(second.agentScreenToolsEnabled == false)
+        #expect(second.snapshot.agentScreenToolsEnabled == false)
         #expect(second.snapshot.defaultMode == .systemOnly)
         #expect(second.snapshot.agentIdleTTL == 900)
         #expect(second.snapshot.silentLaunchAtLogin == false)

@@ -41,8 +41,12 @@ public final class ScreenToolController {
         case ocr
     }
 
+    public static let agentPausedMessage = "Agent screen tools are paused by the user. Ask the human to resume them in Super Agent (Settings → General or the menu bar)."
+
     @ObservationIgnored private let driver: any ScreenControlling
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let audit: any AuditLogging
+    @ObservationIgnored private let agentToolsEnabled: @MainActor () -> Bool
     public let kind: Kind
 
     public private(set) var permissions: ScreenPermissionStatus
@@ -52,11 +56,15 @@ public final class ScreenToolController {
     public init(
         kind: Kind,
         driver: any ScreenControlling,
-        now: @escaping () -> Date = Date.init
+        now: @escaping () -> Date = Date.init,
+        audit: any AuditLogging = NoopAuditLog.shared,
+        agentToolsEnabled: @escaping @MainActor () -> Bool = { true }
     ) {
         self.kind = kind
         self.driver = driver
         self.now = now
+        self.audit = audit
+        self.agentToolsEnabled = agentToolsEnabled
         self.permissions = driver.permissions()
     }
 
@@ -75,6 +83,21 @@ public final class ScreenToolController {
 
     public func openPermissionSettings(_ kind: ScreenPermissionKind) {
         driver.openPermissionSettings(kind)
+    }
+
+    /// Entry point for agent-originated requests (IPC/CLI/MCP). Enforces the
+    /// user's "Allow agent screen tools" pause switch and records rejected
+    /// attempts too. Human-initiated UI actions call `handle` directly.
+    public func handleAgentRequest(_ rawRequest: ScreenRequest) async -> ScreenResult {
+        guard agentToolsEnabled() else {
+            let started = now()
+            return recordAndReturn(
+                rawRequest,
+                result: .failure(Self.agentPausedMessage),
+                started: started
+            )
+        }
+        return await handle(rawRequest)
     }
 
     /// Normalizes, validates tool ownership and executes one request. Always
@@ -130,6 +153,14 @@ public final class ScreenToolController {
         if history.count > maxHistory {
             history.removeLast(history.count - maxHistory)
         }
+        audit.append(AuditEvent(
+            tool: kind == .capture ? "screen-capture" : "ocr",
+            action: record.action,
+            ok: record.ok,
+            durationMs: record.durationMs,
+            error: record.error,
+            detail: record.detail
+        ))
         return result
     }
 

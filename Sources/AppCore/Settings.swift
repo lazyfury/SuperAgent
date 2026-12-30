@@ -20,6 +20,9 @@ public struct Settings: Equatable, Sendable {
     public var agentMaxLease: TimeInterval = 12 * 3600
     public var showAgentBadge = true
     public var keepAwakeOnSessionStart = false
+    /// Privacy switch: when false, agent-originated screen capture / OCR
+    /// requests are rejected while human-initiated UI actions keep working.
+    public var agentScreenToolsEnabled = true
 
     public init() {}
 }
@@ -46,6 +49,7 @@ public final class SettingsStore {
         public static let agentMaxLease = prefix + "agentMaxLease"
         public static let showAgentBadge = prefix + "showAgentBadge"
         public static let keepAwakeOnSessionStart = prefix + "keepAwakeOnSessionStart"
+        public static let agentScreenToolsEnabled = prefix + "agentScreenToolsEnabled"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -118,6 +122,10 @@ public final class SettingsStore {
         didSet { defaults.set(keepAwakeOnSessionStart, forKey: Keys.keepAwakeOnSessionStart) }
     }
 
+    public var agentScreenToolsEnabled: Bool {
+        didSet { defaults.set(agentScreenToolsEnabled, forKey: Keys.agentScreenToolsEnabled) }
+    }
+
     /// When launching at login, stay in the menu bar without showing the main window.
     public var silentLaunchAtLogin: Bool {
         didSet { defaults.set(silentLaunchAtLogin, forKey: Keys.silentLaunchAtLogin) }
@@ -153,6 +161,7 @@ public final class SettingsStore {
         self.agentMaxLease = defaults.object(forKey: Keys.agentMaxLease) as? TimeInterval ?? 12 * 3600
         self.showAgentBadge = defaults.object(forKey: Keys.showAgentBadge) as? Bool ?? true
         self.keepAwakeOnSessionStart = defaults.object(forKey: Keys.keepAwakeOnSessionStart) as? Bool ?? false
+        self.agentScreenToolsEnabled = defaults.object(forKey: Keys.agentScreenToolsEnabled) as? Bool ?? true
     }
 
     /// Copies preferences from earlier names (Agent Helper v2.x and KeepAwake
@@ -168,6 +177,7 @@ public final class SettingsStore {
             Keys.hideMenuBarIcon, Keys.silentLaunchAtLogin, Keys.silentLaunchForToolRequests,
             Keys.agentsEnabled, Keys.agentMode,
             Keys.agentIdleTTL, Keys.agentMaxLease, Keys.showAgentBadge, Keys.keepAwakeOnSessionStart,
+            Keys.agentScreenToolsEnabled,
         ]
         // Only migrate into an empty new domain; checking a single key (e.g.
         // defaultMode, which is rarely written) would re-run the migration and
@@ -209,6 +219,7 @@ public final class SettingsStore {
         s.agentMaxLease = agentMaxLease
         s.showAgentBadge = showAgentBadge
         s.keepAwakeOnSessionStart = keepAwakeOnSessionStart
+        s.agentScreenToolsEnabled = agentScreenToolsEnabled
         return s
     }
 }

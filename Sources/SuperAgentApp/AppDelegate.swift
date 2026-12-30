@@ -106,6 +106,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 handleIconURL(url)
             case "tool":
                 handleToolURL(url)
+            case "screen-tools":
+                handleScreenToolsURL(url)
             default:
                 break
             }
@@ -159,6 +161,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         environment.selection.select(id)
         showMainWindow()
+    }
+
+    /// superagent://screen-tools?enabled=0|1 toggles the agent screen tools pause switch.
+    private func handleScreenToolsURL(_ url: URL) {
+        guard let environment,
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let value = components.queryItems?.first(where: { $0.name == "enabled" })?.value else {
+            return
+        }
+        let enabled = ["1", "true", "yes", "on", "enable"].contains(value.lowercased())
+        environment.settings.agentScreenToolsEnabled = enabled
     }
 
     @objc func showSettingsFromMenu(_ sender: Any?) {

@@ -57,7 +57,7 @@ public final class CaptureTool: HelperTool, AgentHookHandling {
         guard let capture = request.screen else {
             return IPCResponse(ok: false, error: "missing screen request")
         }
-        let result = await controller.handle(capture)
+        let result = await controller.handleAgentRequest(capture)
         return IPCResponse(
             ok: result.ok,
             version: AppInfo.version,
@@ -120,7 +120,7 @@ public final class OCRTool: HelperTool, AgentHookHandling {
         guard let ocr = request.screen else {
             return IPCResponse(ok: false, error: "missing screen request")
         }
-        let result = await controller.handle(ocr)
+        let result = await controller.handleAgentRequest(ocr)
         return IPCResponse(
             ok: result.ok,
             version: AppInfo.version,

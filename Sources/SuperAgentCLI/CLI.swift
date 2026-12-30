@@ -56,6 +56,10 @@ enum CLI {
             return openURL("superagent://settings")
         case "menubar":
             return runMenubar(args)
+        case "screen-tools":
+            return runScreenTools(args)
+        case "audit":
+            return runAudit(args)
         case "human":
             return runHuman(args)
         case "capture":
@@ -361,6 +365,51 @@ enum CLI {
         if ["1", "true", "yes"].contains(text) { return true }
         if ["0", "false", "no"].contains(text) { return false }
         return nil
+    }
+
+    // MARK: - screen-tools / audit
+
+    private static func runScreenTools(_ args: [String]) -> Int32 {
+        let action = (args.first ?? "status").lowercased()
+        switch action {
+        case "pause", "off", "disable":
+            return openURL("superagent://screen-tools?enabled=0")
+        case "resume", "on", "enable":
+            return openURL("superagent://screen-tools?enabled=1")
+        case "status":
+            let enabled = readBoolDefault(key: SettingsStore.Keys.agentScreenToolsEnabled) ?? true
+            print(enabled ? "enabled" : "paused")
+            return 0
+        default:
+            FileHandle.standardError.write(Data("Usage: superagent screen-tools status|pause|resume\n".utf8))
+            return 2
+        }
+    }
+
+    private static func runAudit(_ args: [String]) -> Int32 {
+        let sub = (args.first ?? "tail").lowercased()
+        let fileURL = AuditLog.defaultFileURL()
+        switch sub {
+        case "path":
+            print(fileURL.path)
+            return 0
+        case "tail", "show":
+            let flags = parseFlags(Array(args.dropFirst()))
+            var limit = 20
+            if let raw = flags["limit"] ?? flags["n"], let value = Int(raw), value > 0 {
+                limit = min(value, 500)
+            }
+            let lines = AuditLog.recentLines(at: fileURL, limit: limit)
+            if lines.isEmpty {
+                FileHandle.standardError.write(Data("No audit entries at \(fileURL.path)\n".utf8))
+                return 0
+            }
+            for line in lines { print(line) }
+            return 0
+        default:
+            FileHandle.standardError.write(Data("Usage: superagent audit path|tail [--limit N]\n".utf8))
+            return 2
+        }
     }
 
     // MARK: - human
@@ -1010,6 +1059,8 @@ enum CLI {
           superagent main                      open the main window
           superagent settings                  open the Settings window
           superagent menubar show|hide|status  show/hide the menu bar icon (or print its state)
+          superagent screen-tools status|pause|resume  pause/resume agent capture & OCR
+          superagent audit path|tail [--limit N]       audit log of capture/OCR/human-help actions
           superagent human ask --message <text> [--title <text>] [--steps "a;b"]
                                 [--x <pt> --y <pt> [--width <pt> --height <pt>]]
                                 [--timeout <seconds>] [--agent <name>]

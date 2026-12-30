@@ -28,6 +28,13 @@ private final class FakePresenter: HumanHelpPresenting {
     }
 }
 
+private final class HumanAuditRecorder: AuditLogging, @unchecked Sendable {
+    var events: [AuditEvent] = []
+    func append(_ event: AuditEvent) {
+        events.append(event)
+    }
+}
+
 @MainActor
 private final class FakeClock {
     var now = Date(timeIntervalSince1970: 1_700_000_000)
@@ -73,6 +80,22 @@ struct HumanHelpControllerTests {
         #expect(controller.active?.id == submitted?.id)
         #expect(controller.waitCount == 1)
         #expect(controller.status(id: submitted!.id)?.state == .pending)
+    }
+
+    @Test func auditLogsRequestAndResolution() {
+        let presenter = FakePresenter()
+        let audit = HumanAuditRecorder()
+        let controller = HumanHelpController(presenter: presenter, audit: audit)
+        let submitted = controller.submit(makeRequest())!
+        #expect(audit.events.count == 1)
+        #expect(audit.events.first?.tool == "human")
+        #expect(audit.events.first?.action == "request")
+        #expect(audit.events.first?.detail?.contains(submitted.id) == true)
+
+        presenter.resolveLast(.completed, "done")
+        #expect(audit.events.count == 2)
+        #expect(audit.events.last?.action == "resolve")
+        #expect(audit.events.last?.detail?.contains("completed") == true)
     }
 
     @Test func emptyMessageIsRejected() {

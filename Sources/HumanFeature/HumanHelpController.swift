@@ -18,6 +18,7 @@ public protocol HumanHelpPresenting: AnyObject {
 public final class HumanHelpController {
     @ObservationIgnored private let presenter: (any HumanHelpPresenting)?
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let audit: any AuditLogging
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var records: [String: HumanHelpStatus] = [:]
     @ObservationIgnored private var deadlines: [String: Date] = [:]
@@ -34,10 +35,12 @@ public final class HumanHelpController {
 
     public init(
         presenter: (any HumanHelpPresenting)? = nil,
-        now: @escaping () -> Date = Date.init
+        now: @escaping () -> Date = Date.init,
+        audit: any AuditLogging = NoopAuditLog.shared
     ) {
         self.presenter = presenter
         self.now = now
+        self.audit = audit
     }
 
     // MARK: Lifecycle
@@ -77,6 +80,12 @@ public final class HumanHelpController {
         )
         records[id] = status
         deadlines[id] = timestamp.addingTimeInterval(request.effectiveTimeout)
+        audit.append(AuditEvent(
+            tool: "human",
+            action: "request",
+            ok: true,
+            detail: "id=\(id) title=\(request.title ?? "-")"
+        ))
         if active == nil {
             activate(id)
         } else {
@@ -123,6 +132,12 @@ public final class HumanHelpController {
         records[id] = status
         deadlines[id] = nil
         queue.removeAll { $0 == id }
+        audit.append(AuditEvent(
+            tool: "human",
+            action: "resolve",
+            ok: true,
+            detail: "id=\(id) state=\(status.state.rawValue)"
+        ))
 
         if active?.id == id {
             presenter?.dismiss()

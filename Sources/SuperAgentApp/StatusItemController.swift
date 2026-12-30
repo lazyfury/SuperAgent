@@ -93,6 +93,10 @@ final class StatusItemController: NSObject {
         updateStatusItem()
     }
 
+    @objc private func toggleAgentScreenToolsFromMenu() {
+        environment.settings.agentScreenToolsEnabled.toggle()
+    }
+
     private func togglePopover() {
         if popover.isShown {
             popover.performClose(nil)
@@ -129,6 +133,14 @@ final class StatusItemController: NSObject {
         )
         hide.target = self
         menu.addItem(hide)
+        let agentScreenTools = NSMenuItem(
+            title: L10n.t("Allow agent screen tools"),
+            action: #selector(toggleAgentScreenToolsFromMenu),
+            keyEquivalent: ""
+        )
+        agentScreenTools.target = self
+        agentScreenTools.state = environment.settings.agentScreenToolsEnabled ? .on : .off
+        menu.addItem(agentScreenTools)
         let settings = NSMenuItem(
             title: L10n.t("Settings…"),
             action: #selector(openSettingsFromMenu),

@@ -382,6 +382,13 @@ struct GeneralSettingsView: View {
                     get: { environment.settings.hideMenuBarIcon },
                     set: { environment.settings.hideMenuBarIcon = $0 }
                 ))
+                Toggle(L10n.t("Allow agent screen tools"), isOn: Binding(
+                    get: { environment.settings.agentScreenToolsEnabled },
+                    set: { environment.settings.agentScreenToolsEnabled = $0 }
+                ))
+                Text(L10n.t("When off, agents cannot capture the screen or run OCR. You can still use the buttons in Super Agent."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             } header: {
                 Text(L10n.t("General"))
             } footer: {

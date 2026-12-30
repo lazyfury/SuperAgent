@@ -77,19 +77,32 @@ final class AppEnvironment {
         // Human Help: floating guidance card for agent-requested manual steps.
         let humanWindowController = HumanHelpWindowController()
         self.humanWindowController = humanWindowController
-        let humanController = HumanHelpController(presenter: humanWindowController)
+        let humanController = HumanHelpController(presenter: humanWindowController, audit: AuditLog.shared)
         self.humanController = humanController
         let humanTool = HumanHelpTool(controller: humanController)
         self.humanTool = humanTool
 
         // Standalone Screen Capture and OCR tools share the ScreenKit driver.
         let screenDriver = SystemScreenDriver()
-        let captureController = ScreenToolController(kind: .capture, driver: screenDriver)
+        let agentScreenToolsEnabled: @MainActor () -> Bool = { [weak settings] in
+            settings?.agentScreenToolsEnabled ?? true
+        }
+        let captureController = ScreenToolController(
+            kind: .capture,
+            driver: screenDriver,
+            audit: AuditLog.shared,
+            agentToolsEnabled: agentScreenToolsEnabled
+        )
         self.captureController = captureController
         let captureTool = CaptureTool(controller: captureController)
         self.captureTool = captureTool
 
-        let ocrController = ScreenToolController(kind: .ocr, driver: screenDriver)
+        let ocrController = ScreenToolController(
+            kind: .ocr,
+            driver: screenDriver,
+            audit: AuditLog.shared,
+            agentToolsEnabled: agentScreenToolsEnabled
+        )
         self.ocrController = ocrController
         let ocrTool = OCRTool(controller: ocrController)
         self.ocrTool = ocrTool

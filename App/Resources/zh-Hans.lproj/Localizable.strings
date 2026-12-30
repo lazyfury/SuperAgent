@@ -175,6 +175,8 @@
 "MCP tools: permissions, list_windows, screen_info, capture_screen, capture_window, capture_region. Captures default to tier m (1280px long edge) JPEG q0.8 and return pixel_to_point. CLI: `superagent capture screen|window|region|list_windows|screen_info`." = "MCP 工具：permissions、list_windows、screen_info、capture_screen、capture_window、capture_region。截图默认 m 档（长边 1280px）JPEG q0.8，并返回 pixel_to_point。CLI：`superagent capture screen|window|region|list_windows|screen_info`。";
 "MCP tools: ocr_screen, ocr_window, ocr_region. Plain text by default (capped at max_chars, default 6000); boxes=true adds screen-point line boxes. CLI: `superagent ocr screen|window|region`." = "MCP 工具：ocr_screen、ocr_window、ocr_region。默认纯文本（按 max_chars 截断，默认 6000 字符）；boxes=true 额外返回屏幕点坐标框。CLI：`superagent ocr screen|window|region`。";
 "Image resizing is separate: `image_resize` MCP tool or `superagent image resize <input>` (no app required)." = "图片缩放已拆为独立工具：MCP `image_resize` 或 `superagent image resize <input>`（无需运行 App）。";
+"Allow agent screen tools" = "允许 Agent 使用屏幕工具";
+"When off, agents cannot capture the screen or run OCR. You can still use the buttons in Super Agent." = "关闭后，Agent 无法截图或运行 OCR；你仍可在 Super Agent 界面中手动使用这些功能。";
 "Captures folder: " = "截图目录：";
 "%d items" = "%d 项";
 "%d chars" = "%d 个字符";

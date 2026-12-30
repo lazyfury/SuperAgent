@@ -4,6 +4,15 @@ import Foundation
 import Testing
 @testable import ScreenFeature
 
+// MARK: - Pause switch & audit
+
+private final class RecordingAudit: AuditLogging, @unchecked Sendable {
+    var events: [AuditEvent] = []
+    func append(_ event: AuditEvent) {
+        events.append(event)
+    }
+}
+
 @MainActor
 private final class FakeScreenDriver: ScreenControlling {
     var result = ScreenResult.success(.object(["count": .number(1)]))
@@ -127,6 +136,58 @@ struct ScreenControllerTests {
         #expect(controller.history.first?.detail == "5 chars (truncated)")
     }
 
+    @Test func pausedAgentRequestsAreRejectedAuditedAndDoNotHitDriver() async {
+        let driver = FakeScreenDriver()
+        let audit = RecordingAudit()
+        let controller = ScreenToolController(
+            kind: .capture,
+            driver: driver,
+            audit: audit,
+            agentToolsEnabled: { false }
+        )
+        let result = await controller.handleAgentRequest(ScreenRequest(action: "capture_screen"))
+        #expect(!result.ok)
+        #expect(result.error == ScreenToolController.agentPausedMessage)
+        #expect(driver.performed.isEmpty)
+        #expect(controller.history.count == 1)
+        #expect(controller.history.first?.ok == false)
+        #expect(audit.events.count == 1)
+        #expect(audit.events.first?.tool == "screen-capture")
+        #expect(audit.events.first?.ok == false)
+
+        // Human-initiated UI actions still work while agent screen tools are paused.
+        let uiResult = await controller.handle(ScreenRequest(action: "list_windows"))
+        #expect(uiResult.ok)
+        #expect(driver.performed.count == 1)
+    }
+
+    @Test func agentCallWritesAuditEvent() async {
+        let driver = FakeScreenDriver()
+        driver.result = .success(.object(["text": .string("hello")]))
+        let audit = RecordingAudit()
+        let controller = ScreenToolController(
+            kind: .ocr,
+            driver: driver,
+            audit: audit,
+            agentToolsEnabled: { true }
+        )
+        let result = await controller.handleAgentRequest(ScreenRequest(action: "ocr_screen"))
+        #expect(result.ok)
+        #expect(audit.events.count == 1)
+        let event = audit.events[0]
+        #expect(event.tool == "ocr")
+        #expect(event.action == "ocr_screen")
+        #expect(event.ok)
+        #expect(event.durationMs != nil)
+        #expect(event.detail == "5 chars")
+
+        // Invalid requests are still audited.
+        _ = await controller.handleAgentRequest(ScreenRequest(action: "nope"))
+        #expect(audit.events.count == 2)
+        #expect(audit.events[1].ok == false)
+        #expect(audit.events[1].action == "nope")
+    }
+
     @Test func permissionHelpersRefreshStatus() {
         let driver = FakeScreenDriver()
         let controller = ScreenToolController(kind: .capture, driver: driver)
@@ -194,6 +255,25 @@ struct ScreenToolTests {
         let failed = await tool.handleHookRequest(IPCRequest(op: "capture", screen: ScreenRequest(action: "capture_screen")))
         #expect(!failed.ok)
         #expect(failed.screen?.ok == false)
+    }
+
+    @Test func pausedToolRejectsAgentHookRequests() async {
+        let driver = FakeScreenDriver()
+        let controller = ScreenToolController(
+            kind: .capture,
+            driver: driver,
+            agentToolsEnabled: { false }
+        )
+        let tool = CaptureTool(controller: controller)
+        let response = await tool.handleHookRequest(IPCRequest(
+            op: "capture",
+            tool: "screen-capture",
+            screen: ScreenRequest(action: "list_windows")
+        ))
+        #expect(!response.ok)
+        #expect(response.screen?.ok == false)
+        #expect(response.screen?.error == ScreenToolController.agentPausedMessage)
+        #expect(driver.performed.isEmpty)
     }
 
     @Test func ocrHookRequestRoutesThroughController() async {
