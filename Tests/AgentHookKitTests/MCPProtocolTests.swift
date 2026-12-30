@@ -61,6 +61,8 @@ struct SuperAgentMCPHandlerTests {
         let instructions = initResult?["instructions"] as? String ?? ""
         #expect(instructions.contains("ocr_window"))
         #expect(instructions.contains("image_resize"))
+        #expect(instructions.contains("permissions"))
+        #expect(instructions.contains("screen_recording=false"))
         #expect(!instructions.contains("browser_"))
         #expect(!instructions.contains("Mac Control"))
 
@@ -106,6 +108,8 @@ struct SuperAgentMCPHandlerTests {
         let imageTool = tools?.first(where: { ($0["name"] as? String) == "image_resize" })
         let imageSchema = imageTool?["inputSchema"] as? [String: Any]
         #expect((imageSchema?["required"] as? [String]) == ["input"])
+        let permissionsTool = tools?.first(where: { ($0["name"] as? String) == "permissions" })
+        #expect((permissionsTool?["description"] as? String)?.contains("screen_recording=false") == true)
 
         let ping = send(handler, ["jsonrpc": "2.0", "id": 2, "method": "ping"])
         #expect(ping["result"] != nil)
@@ -329,6 +333,100 @@ struct ScreenMCPTests {
         ])
         #expect(isError(response) == true)
         #expect(resultText(response)?.contains("Screen Recording permission is required") == true)
+        let structured = (response["result"] as? [String: Any])?["structuredContent"] as? [String: Any]
+        #expect(structured?["error_code"] as? String == "permission_unavailable")
+        #expect(structured?["permission"] as? String == "screen_recording")
+        #expect(structured?["do_not_retry"] as? Bool == true)
+        #expect((structured?["disabled_tools"] as? [String])?.contains("ocr_screen") == true)
+    }
+
+    @Test func permissionFalseTemporarilyDisablesCaptureAndOCR() {
+        let box = ScreenBox()
+        let handler = makeHandler(box)
+        initialize(handler)
+
+        box.result = .success(.object(["screen_recording": .bool(false)]))
+        let permissions = send(handler, [
+            "jsonrpc": "2.0", "id": 10, "method": "tools/call",
+            "params": ["name": "permissions", "arguments": [:]],
+        ])
+        #expect(isError(permissions) == false)
+        let permissionsStructured = (permissions["result"] as? [String: Any])?["structuredContent"] as? [String: Any]
+        #expect(permissionsStructured?["screen_recording"] as? Bool == false)
+        #expect(permissionsStructured?["unavailable_permissions"] as? [String] == ["screen_recording"])
+        #expect((permissionsStructured?["disabled_tools"] as? [String])?.contains("capture_screen") == true)
+        #expect(resultText(permissions)?.contains("Temporarily stop calling") == true)
+
+        let captureCountAfterPermissions = box.captureRequests.count
+        let blockedCapture = send(handler, [
+            "jsonrpc": "2.0", "id": 11, "method": "tools/call",
+            "params": ["name": "capture_screen", "arguments": [:]],
+        ])
+        #expect(isError(blockedCapture) == true)
+        #expect(resultText(blockedCapture)?.contains("Temporarily stop calling") == true)
+        #expect(box.captureRequests.count == captureCountAfterPermissions, "disabled tool must be short-circuited")
+
+        let blockedOCR = send(handler, [
+            "jsonrpc": "2.0", "id": 12, "method": "tools/call",
+            "params": ["name": "ocr_screen", "arguments": [:]],
+        ])
+        #expect(isError(blockedOCR) == true)
+        #expect(box.ocrRequests.isEmpty, "disabled OCR tool must be short-circuited")
+
+        let list = send(handler, [
+            "jsonrpc": "2.0", "id": 13, "method": "tools/call",
+            "params": ["name": "list_windows", "arguments": [:]],
+        ])
+        #expect(isError(list) == false)
+        #expect(box.captureRequests.last?.action == "list_windows")
+
+        let toolList = send(handler, ["jsonrpc": "2.0", "id": 14, "method": "tools/list"])
+        let tools = (toolList["result"] as? [String: Any])?["tools"] as? [[String: Any]]
+        let captureDescription = tools?.first(where: { ($0["name"] as? String) == "capture_screen" })?["description"] as? String
+        #expect(captureDescription?.contains("Currently UNAVAILABLE") == true)
+        let listDescription = tools?.first(where: { ($0["name"] as? String) == "list_windows" })?["description"] as? String
+        #expect(listDescription?.contains("Currently UNAVAILABLE") != true)
+
+        // Re-checking after the user grants permission restores the tools.
+        box.result = .success(.object(["screen_recording": .bool(true)]))
+        let recheck = send(handler, [
+            "jsonrpc": "2.0", "id": 15, "method": "tools/call",
+            "params": ["name": "permissions", "arguments": [:]],
+        ])
+        let recheckStructured = (recheck["result"] as? [String: Any])?["structuredContent"] as? [String: Any]
+        #expect(recheckStructured?["screen_recording"] as? Bool == true)
+        #expect((recheckStructured?["unavailable_permissions"] as? [String])?.isEmpty == true)
+
+        box.result = .success(.object(["path": .string("/tmp/shot.jpg")]))
+        let restored = send(handler, [
+            "jsonrpc": "2.0", "id": 16, "method": "tools/call",
+            "params": ["name": "capture_screen", "arguments": [:]],
+        ])
+        #expect(isError(restored) == false)
+        #expect(box.captureRequests.last?.action == "capture_screen")
+    }
+
+    @Test func permissionFailureOnCaptureShortCircuitsNextOCRCall() {
+        let box = ScreenBox()
+        box.result = .failure("Screen Recording permission is required. Grant it in System Settings.")
+        let handler = makeHandler(box)
+        initialize(handler)
+
+        let failed = send(handler, [
+            "jsonrpc": "2.0", "id": 20, "method": "tools/call",
+            "params": ["name": "capture_window", "arguments": ["window_id": 42]],
+        ])
+        #expect(isError(failed) == true)
+        let structured = (failed["result"] as? [String: Any])?["structuredContent"] as? [String: Any]
+        #expect(structured?["error_code"] as? String == "permission_unavailable")
+        #expect(structured?["tool"] as? String == "capture_window")
+
+        let next = send(handler, [
+            "jsonrpc": "2.0", "id": 21, "method": "tools/call",
+            "params": ["name": "ocr_window", "arguments": ["window_id": 42]],
+        ])
+        #expect(isError(next) == true)
+        #expect(box.ocrRequests.isEmpty, "OCR must be short-circuited after a permission failure")
     }
 }
 

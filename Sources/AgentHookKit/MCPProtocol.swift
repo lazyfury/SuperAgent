@@ -18,6 +18,19 @@ public final class SuperAgentMCPHandler {
     private let ocr: OCRHandler
     private var clientName: String?
     private var protocolVersion = "2024-11-05"
+    /// Cached Screen Recording availability for this MCP session. `nil` means
+    /// unknown; once false, capture/OCR tools are short-circuited locally so
+    /// the agent stops retrying them until a later `permissions` check passes.
+    private var screenRecordingAvailable: Bool?
+
+    private static let screenRecordingTools: [String] = [
+        "capture_screen", "capture_window", "capture_region",
+        "ocr_screen", "ocr_window", "ocr_region",
+    ]
+
+    private static let screenRecordingGuidance = """
+    Screen Recording is unavailable. Temporarily stop calling capture_screen/capture_window/capture_region/ocr_screen/ocr_window/ocr_region and do not retry them. list_windows, screen_info, permissions, ask_human and image_resize remain available. Only use the capture/OCR tools again after the user grants Screen Recording and permissions reports screen_recording=true.
+    """
 
     public init(
         ask: @escaping AskHandler = { HumanHelpClient.ask($0) },
@@ -108,7 +121,7 @@ public final class SuperAgentMCPHandler {
                     "name": CLIPaths.mcpServerName,
                     "version": AppInfo.version,
                 ],
-                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen. Screen tools: start with list_windows / screen_info; read screen text with ocr_window / ocr_screen / ocr_region first (plain text, capped at max_chars; boxes=true only when coordinates are needed); use capture_* (default tier m JPEG, pixel_to_point for coordinates) only for visual layout/icons or verification. image_resize scales/transcodes local images (default tier m JPEG). This server does not control mouse/keyboard or browsers; for those use external open-source tools (see docs/open-source-tools.md).",
+                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen. Screen tools: call permissions before using capture_*/ocr_* tools and check screen_recording. If screen_recording=false (or any capture/OCR call reports permission_unavailable), the capture/OCR tools are temporarily unavailable: do not call or retry them until the user grants Screen Recording and a later permissions call returns screen_recording=true; list_windows, screen_info, ask_human and image_resize still work. Otherwise start with list_windows / screen_info; read screen text with ocr_window / ocr_screen / ocr_region first (plain text, capped at max_chars; boxes=true only when coordinates are needed); use capture_* (default tier m JPEG, pixel_to_point for coordinates) only for visual layout/icons or verification. image_resize scales/transcodes local images (default tier m JPEG). This server does not control mouse/keyboard or browsers; for those use external open-source tools (see docs/open-source-tools.md).",
             ]
             return encodeResult(id: id, result: result)
 
@@ -125,10 +138,11 @@ public final class SuperAgentMCPHandler {
                 "description": Self.toolDescription,
                 "inputSchema": Self.toolInputSchema,
             ]
+            let screenTools = (MCPCaptureToolCatalog.tools + MCPOCRToolCatalog.tools)
+                .map(annotatingAvailability)
             return encodeResult(id: id, result: [
                 "tools": [askHuman]
-                    + MCPCaptureToolCatalog.tools
-                    + MCPOCRToolCatalog.tools
+                    + screenTools
                     + MCPImageToolCatalog.tools,
             ])
 
@@ -223,6 +237,11 @@ public final class SuperAgentMCPHandler {
         args: [String: Any],
         isCapture: Bool
     ) -> Data? {
+        let requiresPermission = Self.screenRecordingTools.contains(name)
+        if requiresPermission, screenRecordingAvailable == false {
+            return encodePermissionUnavailable(id: id, tool: name, underlyingError: nil)
+        }
+
         let request: ScreenRequest
         let result: ScreenResult
         if isCapture {
@@ -241,6 +260,21 @@ public final class SuperAgentMCPHandler {
             result = ocr(request)
         }
         if result.ok {
+            if name == "permissions",
+               let granted = result.data?.objectValue?["screen_recording"]?.boolValue {
+                screenRecordingAvailable = granted
+                let data = annotatedPermissionData(result.data ?? .object([:]), granted: granted)
+                let structured = data.objectValue?.mapValues { $0.toAny() }
+                return encodeToolResult(
+                    id: id,
+                    text: data.jsonText(),
+                    isError: false,
+                    structured: structured
+                )
+            }
+            if requiresPermission {
+                screenRecordingAvailable = true
+            }
             let data = result.data ?? .object([:])
             let structured = data.objectValue?.mapValues { $0.toAny() }
             return encodeToolResult(
@@ -250,11 +284,75 @@ public final class SuperAgentMCPHandler {
                 structured: structured
             )
         }
+        if requiresPermission || name == "permissions",
+           Self.isScreenRecordingPermissionError(result.error) {
+            screenRecordingAvailable = false
+            return encodePermissionUnavailable(id: id, tool: name, underlyingError: result.error)
+        }
         return encodeToolResult(
             id: id,
             text: "Error: \(result.error ?? "Screen request failed")",
             isError: true
         )
+    }
+
+    // MARK: Screen Recording permission gate
+
+    private static func isScreenRecordingPermissionError(_ message: String?) -> Bool {
+        guard let message else { return false }
+        let lower = message.lowercased()
+        return lower.contains("screen recording")
+            && (lower.contains("permission") || lower.contains("not granted") || lower.contains("unavailable"))
+    }
+
+    private func annotatedPermissionData(_ data: JSONValue, granted: Bool) -> JSONValue {
+        var object = data.objectValue ?? [:]
+        object["unavailable_permissions"] = granted
+            ? .array([])
+            : .array([.string("screen_recording")])
+        object["disabled_tools"] = granted
+            ? .array([])
+            : .array(Self.screenRecordingTools.map { .string($0) })
+        if !granted {
+            object["guidance"] = .string(Self.screenRecordingGuidance)
+        }
+        return .object(object)
+    }
+
+    private func annotatingAvailability(_ tool: [String: Any]) -> [String: Any] {
+        guard screenRecordingAvailable == false,
+              let name = tool["name"] as? String,
+              Self.screenRecordingTools.contains(name) else {
+            return tool
+        }
+        var copy = tool
+        let description = copy["description"] as? String ?? ""
+        copy["description"] = description + " Currently UNAVAILABLE: Screen Recording permission is not granted; do not call this tool until permissions reports screen_recording=true."
+        return copy
+    }
+
+    private func encodePermissionUnavailable(
+        id: Any,
+        tool: String,
+        underlyingError: String?
+    ) -> Data? {
+        let text: String
+        if let underlyingError, !underlyingError.isEmpty {
+            text = "Error: \(Self.screenRecordingGuidance) (\(underlyingError))"
+        } else {
+            text = "Error: \(Self.screenRecordingGuidance)"
+        }
+        let structured: [String: Any] = [
+            "error_code": "permission_unavailable",
+            "permission": "screen_recording",
+            "permission_status": "unavailable",
+            "tool": tool,
+            "do_not_retry": true,
+            "unavailable_permissions": ["screen_recording"],
+            "disabled_tools": Self.screenRecordingTools,
+            "guidance": Self.screenRecordingGuidance,
+        ]
+        return encodeToolResult(id: id, text: text, isError: true, structured: structured)
     }
 
     // MARK: Encoding

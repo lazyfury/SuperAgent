@@ -161,7 +161,7 @@ public enum MCPCaptureToolCatalog {
         [
             MCPArgumentParsing.tool(
                 "permissions",
-                "Check Screen Recording permission status.",
+                "Check Screen Recording permission status. Call this first; when screen_recording=false, do not call capture_*/ocr_* tools until the user grants permission and a later permissions call reports true.",
                 [:], []
             ),
             MCPArgumentParsing.tool(
@@ -182,21 +182,21 @@ public enum MCPCaptureToolCatalog {
             ),
             MCPArgumentParsing.tool(
                 "capture_screen",
-                "Screenshot a display to file. Default JPEG q0.8, tier m (1280px long edge, ~150-250KB). Returns path, pixel size, frame and pixel_to_point (pixel * value = screen points). Use ocr_* first for text; full/png only when detail is critical. Needs Screen Recording.",
+                "Screenshot a display to file. Default JPEG q0.8, tier m (1280px long edge, ~150-250KB). Returns path, pixel size, frame and pixel_to_point (pixel * value = screen points). Use ocr_* first for text; full/png only when detail is critical. Needs Screen Recording; call permissions first and skip this tool while screen_recording=false.",
                 MCPArgumentParsing.captureOptionProperties([
                     "display": MCPArgumentParsing.integer("Display id from screen_info (default main)."),
                 ]), []
             ),
             MCPArgumentParsing.tool(
                 "capture_window",
-                "Screenshot a window to file (works when covered; minimized must be restored first). Default JPEG q0.8, tier m. Returns path, pixel size, frame and pixel_to_point. Prefer ocr_window for text. Needs Screen Recording.",
+                "Screenshot a window to file (works when covered; minimized must be restored first). Default JPEG q0.8, tier m. Returns path, pixel size, frame and pixel_to_point. Prefer ocr_window for text. Needs Screen Recording; call permissions first and skip this tool while screen_recording=false.",
                 MCPArgumentParsing.captureOptionProperties([
                     "window_id": MCPArgumentParsing.integer("Window id from list_windows."),
                 ]), ["window_id"]
             ),
             MCPArgumentParsing.tool(
                 "capture_region",
-                "Screenshot a screen region to file. x/y/width/height are screen points (top-left origin), clamped to the display. Default JPEG q0.8, tier m. Returns path, pixel size, region and pixel_to_point. Needs Screen Recording.",
+                "Screenshot a screen region to file. x/y/width/height are screen points (top-left origin), clamped to the display. Default JPEG q0.8, tier m. Returns path, pixel size, region and pixel_to_point. Needs Screen Recording; call permissions first and skip this tool while screen_recording=false.",
                 MCPArgumentParsing.captureOptionProperties([
                     "x": MCPArgumentParsing.number("Left edge in screen points."),
                     "y": MCPArgumentParsing.number("Top edge in screen points."),
@@ -266,21 +266,21 @@ public enum MCPOCRToolCatalog {
         [
             MCPArgumentParsing.tool(
                 "ocr_screen",
-                "OCR screen text via Vision (plain text, no image file; cheaper than screenshots). Default accurate, truncated to max_chars. Prefer ocr_window/ocr_region. boxes=true adds screen-point line boxes. Needs Screen Recording.",
+                "OCR screen text via Vision (plain text, no image file; cheaper than screenshots). Default accurate, truncated to max_chars. Prefer ocr_window/ocr_region. boxes=true adds screen-point line boxes. Needs Screen Recording; call permissions first and skip this tool while screen_recording=false.",
                 MCPArgumentParsing.ocrProperties([
                     "display": MCPArgumentParsing.integer("Display id from screen_info (default main)."),
                 ]), []
             ),
             MCPArgumentParsing.tool(
                 "ocr_window",
-                "OCR a window's text via Vision (plain text, no image; works when covered; minimized must be restored first). Prefer this over capture_window. boxes=true adds screen-point boxes. Needs Screen Recording.",
+                "OCR a window's text via Vision (plain text, no image; works when covered; minimized must be restored first). Prefer this over capture_window. boxes=true adds screen-point boxes. Needs Screen Recording; call permissions first and skip this tool while screen_recording=false.",
                 MCPArgumentParsing.ocrProperties([
                     "window_id": MCPArgumentParsing.integer("Window id from list_windows."),
                 ]), ["window_id"]
             ),
             MCPArgumentParsing.tool(
                 "ocr_region",
-                "OCR a screen region via Vision. x/y/width/height are screen points (top-left origin), clamped to the display. Plain text by default; boxes=true adds line boxes. Needs Screen Recording.",
+                "OCR a screen region via Vision. x/y/width/height are screen points (top-left origin), clamped to the display. Plain text by default; boxes=true adds line boxes. Needs Screen Recording; call permissions first and skip this tool while screen_recording=false.",
                 MCPArgumentParsing.ocrProperties([
                     "x": MCPArgumentParsing.number("Left edge in screen points."),
                     "y": MCPArgumentParsing.number("Top edge in screen points."),

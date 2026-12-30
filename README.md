@@ -150,6 +150,7 @@ superagent human cancel --id <id>
 - **Screen Capture**：`permissions`、`list_windows`、`screen_info`、`capture_screen`、`capture_window`、`capture_region`
 - **OCR**：`ocr_screen`、`ocr_window`、`ocr_region`
 - **图片缩放**：`image_resize`（纯本地执行，不需要运行 App）
+- **权限门控**：使用 `capture_*`/`ocr_*` 前先调用 `permissions`。当 `screen_recording=false` 或截图/OCR 返回权限错误时，MCP 会在当前会话暂时禁用这些工具（后续调用本地短路并返回 `error_code: permission_unavailable`、`disabled_tools`、`do_not_retry: true` 和 `guidance`），Agent 会被告知停止调用/重试；`list_windows`、`screen_info`、`ask_human`、`image_resize` 仍可用。用户授权后重新调用 `permissions` 得到 `true` 即恢复。
 
 也可用 CLI（输出 JSON 到 stdout，成功 exit 0 / 失败 exit 1）：
 

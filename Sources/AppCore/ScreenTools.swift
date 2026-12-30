@@ -44,9 +44,10 @@ public enum ScreenAction: String, Codable, Equatable, Sendable, CaseIterable {
 
     public var requiresScreenRecording: Bool {
         switch self {
-        case .listWindows, .screenInfo:
+        case .permissions, .listWindows, .screenInfo:
             return false
-        default:
+        case .captureScreen, .captureWindow, .captureRegion,
+             .ocrScreen, .ocrWindow, .ocrRegion:
             return true
         }
     }

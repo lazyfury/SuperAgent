@@ -139,6 +139,16 @@ struct ScreenValidatorTests {
 }
 
 struct ScreenPermissionTests {
+    @Test func permissionCheckDoesNotRequireScreenRecording() {
+        #expect(!ScreenAction.permissions.requiresScreenRecording)
+        #expect(!ScreenAction.listWindows.requiresScreenRecording)
+        #expect(!ScreenAction.screenInfo.requiresScreenRecording)
+        for action in [ScreenAction.captureScreen, .captureWindow, .captureRegion,
+                       .ocrScreen, .ocrWindow, .ocrRegion] {
+            #expect(action.requiresScreenRecording)
+        }
+    }
+
     @Test func permissionStatusJSON() {
         let status = ScreenPermissionStatus(screenRecording: true)
         #expect(status.json.objectValue?["screen_recording"]?.boolValue == true)
