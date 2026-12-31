@@ -14,7 +14,7 @@ final class WorldFeedPanel: NSPanel {
 @MainActor
 public final class WorldFeedOverlayController: NSObject, WorldFeedPresenting {
     static let panelSize = NSSize(width: 304, height: 220)
-    private static let leftMargin: CGFloat = 10
+    private static let leftMargin: CGFloat = 2
     private static let bottomMargin: CGFloat = 8
 
     private var panel: WorldFeedPanel?
@@ -112,7 +112,6 @@ struct WorldFeedOverlayView: View {
                 ))
             }
         }
-        .padding(.horizontal, 8)
         .padding(.bottom, 2)
         .frame(width: 304, height: 220, alignment: .bottom)
         .animation(.easeOut(duration: 0.22), value: messages.map(\.id))
