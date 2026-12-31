@@ -22,7 +22,7 @@
   - `agents`（Agent Integrations）：检测本机 Codex CLI / pi / OpenCode / Claude Code，安装/卸载/重装 hooks 与 MCP 配置（`superagent mcp`），App 启动时自动修复指向旧位置的集成路径，展示 Hook 通道（socket/CLI 路径、监听状态）。
   - `screen-capture`（Screen Capture）：`permissions` / `list_windows` / `screen_info`、ScreenCaptureKit 截图（`capture_screen` / `capture_window` / `capture_region`，默认长边 1280px JPEG q0.8，可指定 `full/l/m/s/xs` 档位或 `max_edge`）；消费 `op: "capture"` 的 IPC 请求。
   - `ocr`（OCR）：系统 Vision OCR（`ocr_screen` / `ocr_window` / `ocr_region`），默认只返回纯文本、按需 `boxes=true` 返回屏幕点坐标框，不保存图片；消费 `op: "ocr"` 的 IPC 请求。
-  - `world-feed`（World Feed / 世界对话）：接收 `op: "world-feed"` 的 Agent 进度播报，在左下角以游戏「世界频道」风格半透明悬浮窗展示（纯展示、点击穿透、不抢焦点，新消息从底部弹出、旧消息向上推并自动过期）；主窗口历史页支持按 Agent / 类型 / 关键字筛选与清空，设置页可开关悬浮窗、调整停留时长与同屏条数。
+  - `world-feed`（World Feed / 世界对话）：接收 `op: "world-feed"` 的 Agent 进度播报，在屏幕右下角 Dock 旁以紧凑的单行文本（类游戏世界频道）展示（纯展示、点击穿透、不抢焦点，新消息从底部弹出、旧消息向上推并自动过期）；主窗口历史页支持按 Agent / 类型 / 关键字筛选与清空，设置页可开关悬浮窗、调整停留时长与同屏条数。
 - **Hook 路由**：`IntegrationKit` 只管 socket；`IPCRequest.tool` 指定目标工具，`AgentIntegrationService.registerHandler(toolID:handler:)` 把 `event` / `human` 请求分发给实现 `AgentHookHandling` 的工具（未指定 tool 的旧事件默认走 `keep-awake`，`op == human` 默认走 `human`）。
 - **新增工具** = 新建模块实现 `HelperTool`（需要 hook 事件再实现 `AgentHookHandling`）→ 在 `Sources/SuperAgentApp/AppEnvironment.swift` 里构造并加入 `ToolRegistry` + 注册 handler。外壳（Popover 切换、主窗口侧边栏、设置侧边栏、菜单栏状态）自动生效，无需改动 shell 代码。
 - **应用级服务**：`AppCore`（Keep Awake 领域模型、Human Help 请求/状态模型、`AwakeCoordinator`、Screen/OCR 请求模型、设置存储、L10n、`AppInfo`、`ImageTranscoder`）、`PowerKit`（IOKit 断言/电源/通知/登录项）、`AgentHookKit`（IPC、CLI 协议、进程探测、hook 安装器、`HumanHelpClient`、`ScreenClient`、MCP 协议处理与配置安装器）、`IntegrationKit`（UNIX socket 服务与路由）、`KeepAwakeFeature`、`HumanFeature`、`AgentsFeature`、`ScreenFeature`、`SuperAgentApp`（外壳 UI + 组合根）。
@@ -36,7 +36,7 @@
 - **Keep Awake**：屏幕常亮 / 仅后台运行两种模式；无限 / 15m / 30m / 1h / 2h / 自定义时长；倒计时显示在菜单栏；电量保护（默认 20%，接电/回血自动恢复）；自动停止通知
 - **Human Help（人工协助 · MCP）**：AI Agent 在需要人点击测试/确认时调用 MCP 工具 `ask_human`（或 CLI `superagent human ask`），传入具体指令、可选步骤列表和屏幕坐标；App 在目标位置旁弹出不抢焦点的悬浮引导卡片（标题、来自哪个 Agent、指令、编号步骤、可选备注输入框、完成/取消按钮），同时在目标点/区域画出脉冲高亮圈；等待人类确认后把 `completed / cancelled / timedOut` 与备注返回给 Agent；多个请求排队，主窗口可查看当前请求与历史
 - **Agent 集成**：Codex CLI / pi / OpenCode v2 已真机验证（Claude Code 适配器已写、本机未安装）；AI Agent 工作时自动保持唤醒，结束/崩溃/等待输入自动释放。hooks 与 MCP 配置均可在「Agent 集成」中一键安装到全部已检测 Agent；移动 App 后启动时会自动修复过期的 CLI 路径
-- **World Feed（世界对话 / 进度播报）**：Agent 在长任务中通过 MCP 工具 `report_progress`（或 CLI `superagent report`）在每个完整阶段结束时推送一条进度消息；左下角的半透明悬浮窗（固定主屏 `visibleFrame` 左下角、跨 Space/全屏可见、点击穿透、不抢焦点、无声音）会从底部弹出新消息并把旧消息向上顶，默认每条停留 20 秒、同屏最多 4 条，可用 `progress` 显示进度条与百分比、`kind` 区分为 info/progress/success/warning/error 配色。悬浮窗纯展示，无法回复；历史消息保留在主窗口「世界对话」工具页，可按 Agent、类型、关键字筛选或清空，记录持久化到 `~/Library/Application Support/SuperAgent/world-feed.json`（0600，最多 100 条）。设置页可关闭悬浮窗（历史仍记录）、调整默认停留时长（3–120s）与同屏条数（1–6）。
+- **World Feed（世界对话 / 进度播报）**：Agent 在长任务中通过 MCP 工具 `report_progress`（或 CLI `superagent report`）在每个完整阶段结束时推送一条进度消息；右下角的紧凑文本悬浮窗（固定主屏右下角 Dock 旁空白处、宽约 304pt、跨 Space/全屏可见、点击穿透、不抢焦点、无声音）以单行文本 `Agent 消息 [百分比]` 从底部弹出新消息并把旧消息向上顶，默认每条停留 20 秒、同屏最多 3 条，`progress` 显示百分比、`kind` 以状态色点区分为 info/progress/success/warning/error。悬浮窗纯展示，无法回复；历史消息保留在主窗口「世界对话」工具页，可按 Agent、类型、关键字筛选或清空，记录持久化到 `~/Library/Application Support/SuperAgent/world-feed.json`（0600，最多 100 条）。设置页可关闭悬浮窗（历史仍记录）、调整默认停留时长（3–120s）与同屏条数（1–6）。
 - **Screen Capture（截图）**：Agent 可通过 MCP / CLI 列出窗口（id/标题/坐标/层级）、显示器信息（坐标、缩放、光标、前台应用）；按窗口 id 截图（被遮挡也可截、最小化窗口会提示先恢复）、按屏幕点区域截图或整屏截图——默认 **JPEG q0.8 + tier `m`（长边 1280px）**，可选 `full`(原图)/`l`(1600)/`s`(1024)/`xs`(800) 或 `max_edge`，结果带 `pixel_to_point` 供图片像素坐标换算屏幕点；内核会缓存 1s 内的 `SCShareableContent` 减少枚举开销；截图存到 `~/Library/Application Support/SuperAgent/captures/`（`.jpg`/`.png`，自动清理 24h 前文件、最多保留 500 张）
 - **OCR（文字识别）**：`ocr_screen` / `ocr_window` / `ocr_region` 使用 macOS Vision（`zh-Hans` + `en-US`），默认只返回纯文本、不写图片，按 `max_chars` 截断（默认 6000，可调 200–50000）；`boxes=true` 才附带屏幕点行坐标框；默认过滤低置信度噪声；应用进程内热身后 `accurate` 约 1s、`fast` 约 0.1–0.5s
 - **区域划选与重复对比**：主窗口的 Screen Capture / OCR 工具提供「划选区域…」按钮，弹出全屏遮罩拖拽选择区域（Esc 取消，支持多屏），完成后立即截图/OCR 并记住该区域；「上次区域」按钮可一键在完全相同的位置重复截图/OCR。Agent 可调用 MCP `pick_region`（或 `superagent capture pick`）让人类划选并返回 `x/y/width/height` 复用。`capture_sequence`（`superagent capture sequence`）在同一区域连续截图 N 次并合成一张对比图：`diff` 模式按行输出 `[基准 | 当前 | 差异热力图]` 并给出变化像素比例与包围盒，`grid` 模式平铺所有截图；`compare_images`（`superagent image compare`）可对任意已有图片做同样的 grid/diff 合成（纯本地，不需要 App）
@@ -165,7 +165,7 @@ superagent report "阶段 2 完成：MCP 工具已接入" --title "实现" --pro
 superagent report "全部测试通过，准备提交" --kind success --progress 100
 ```
 
-- **悬浮窗**：固定在主屏左下角（避开 Dock/菜单栏），无边框、不激活、跨 Space 与全屏应用可见、鼠标完全穿透，不显示 Dock 图标；深色半透明渐变气泡 + 类型色条/图标、Agent 名、时间、进度条，中间无消息时自动隐藏。
+- **悬浮窗**：固定在主屏右下角 Dock 旁的空白处，无边框、不激活、跨 Space 与全屏应用可见、鼠标完全穿透，不显示 Dock 图标；每行是深色半透明小圆角条上的紧凑文本（状态色点 + Agent 名 + 单行消息 + 可选百分比），新消息在底部、旧消息向上推，无消息时自动隐藏。
 - **历史与筛选**：主窗口「世界对话」页可按 Agent、类型、关键字筛选历史（最多 100 条，持久化到 `world-feed.json`），支持清空；设置 → 世界对话可开关悬浮窗、设置默认停留时长（3–120s）与同屏最多条数（1–6）。
 
 ### 截图 / OCR / 图片缩放（独立工具）
@@ -243,7 +243,7 @@ superagent human ask --message <text> [--title <text>] [--steps "a;b"]
 superagent human status --id <id> | cancel --id <id>
 superagent report <message> [--title <text>] [--progress 0-100]
                             [--kind info|progress|success|warning|error] [--ttl <3-120>] [--agent <name>]
-                                         # 推送一条进度播报到左下角世界对话悬浮窗
+                                         # 推送一条进度播报到右下角世界对话悬浮窗
 superagent capture <action> [options]   # Screen Capture: windows/screen_info/screenshots
 superagent ocr <action> [options]       # Vision OCR: screen/window/region
 superagent find --text <q> [options]    # OCR search returning only matching lines

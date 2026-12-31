@@ -163,7 +163,7 @@ public struct WorldFeedMainView: View {
                 }
                 .frame(maxWidth: 200)
             }
-            Text(L10n.t("Agents send progress updates with the MCP report_progress tool or `superagent report`. The overlay is display-only and sits at the bottom-left corner."))
+            Text(L10n.t("Agents send progress updates with the MCP report_progress tool or `superagent report`. The overlay is display-only and sits at the bottom-right corner, in the blank area next to the Dock."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -360,7 +360,7 @@ public struct WorldFeedSettingsView: View {
             } header: {
                 Text(L10n.t("World Feed"))
             } footer: {
-                Text(L10n.t("Agents send progress updates with the MCP report_progress tool or `superagent report`. The overlay is display-only and sits at the bottom-left corner; filtering is available on the World Feed page."))
+                Text(L10n.t("Agents send progress updates with the MCP report_progress tool or `superagent report`. The overlay is display-only and sits at the bottom-right corner, in the blank area next to the Dock; filtering is available on the World Feed page."))
             }
         }
         .formStyle(.grouped)

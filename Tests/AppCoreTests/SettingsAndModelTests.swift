@@ -33,7 +33,7 @@ struct SettingsStoreTests {
         #expect(store.agentScreenToolsEnabled == true)
         #expect(store.worldFeedOverlayEnabled == true)
         #expect(store.worldFeedDefaultTTL == 20)
-        #expect(store.worldFeedMaxVisible == 4)
+        #expect(store.worldFeedMaxVisible == 3)
     }
 
     @Test func valuesPersistAcrossStoreInstances() {

@@ -482,7 +482,7 @@ enum CLI {
                                      [--ttl <seconds 3-120>] [--agent <name>]
           superagent report --message <text> [options]
 
-        Posts a progress update to the Super Agent bottom-left World Feed
+        Posts a progress update to the Super Agent bottom-right World Feed
         overlay. Agents should call it once at the end of each complete stage
         or milestone (and once at completion), not for every small step.
         Prints JSON {"ok":true,"id":"…","agent":"…","kind":"…"}.
@@ -1362,7 +1362,7 @@ enum CLI {
           superagent screen-tools status|pause|resume  pause/resume agent capture & OCR
           superagent audit path|tail [--limit N]       audit log of capture/OCR/human-help actions
           superagent report <message> [--title <text>] [--progress 0-100] [--kind info|progress|success|warning|error] [--ttl <s>]
-                                                       post a progress update to the bottom-left World Feed overlay
+                                                       post a progress update to the bottom-right World Feed overlay
           superagent human ask --message <text> [--title <text>] [--steps "a;b"]
                                 [--x <pt> --y <pt> [--width <pt> --height <pt>]]
                                 [--timeout <seconds>] [--agent <name>]

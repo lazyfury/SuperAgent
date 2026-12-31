@@ -221,3 +221,6 @@
 "Clear filters" = "清除筛选";
 "No progress updates yet." = "还没有进度播报。";
 "No messages match the current filters." = "没有符合当前筛选条件的消息。";
+"Agent progress updates as compact text lines at the bottom-right corner, next to the Dock." = "在屏幕右下角 Dock 旁以紧凑文本行显示 Agent 的进度播报。";
+"Agents send progress updates with the MCP report_progress tool or `superagent report`. The overlay is display-only and sits at the bottom-right corner, in the blank area next to the Dock." = "Agent 通过 MCP `report_progress` 工具或 `superagent report` 发送进度。悬浮窗仅用于展示，固定在屏幕右下角 Dock 旁的空白处。";
+"Agents send progress updates with the MCP report_progress tool or `superagent report`. The overlay is display-only and sits at the bottom-right corner, in the blank area next to the Dock; filtering is available on the World Feed page." = "Agent 通过 MCP `report_progress` 工具或 `superagent report` 发送进度。悬浮窗仅用于展示，固定在屏幕右下角 Dock 旁的空白处；可在「世界对话」页面按条件筛选历史消息。";

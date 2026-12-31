@@ -17,7 +17,7 @@ public enum WorldFeedDefaults {
     public static let maxTitleLength = 80
     public static let maxAgentLength = 64
     public static let maxHistory = 100
-    public static let defaultMaxVisible = 4
+    public static let defaultMaxVisible = 3
     public static let minimumMaxVisible = 1
     public static let maximumMaxVisible = 6
 }

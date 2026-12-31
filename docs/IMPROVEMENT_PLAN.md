@@ -90,8 +90,8 @@
 
 ## 阶段 7：世界对话（World Feed 进度悬浮窗）
 
-- [x] 屏幕左下角游戏「世界频道」风格深色半透明悬浮窗：无边框、非激活、点击穿透、跨 Space/全屏可见、固定主屏 `visibleFrame` 左下角
-- [x] 新消息从底部弹出、旧消息向上推（SwiftUI 过渡动画），超时自动淡出、无消息自动隐藏
+- [x] 屏幕右下角 Dock 旁紧凑文本悬浮窗（单行「状态点 + Agent + 消息 + 百分比」，宽 304pt）：无边框、非激活、点击穿透、跨 Space/全屏可见
+- [x] 新消息从底部弹出、旧消息向上推（SwiftUI 过渡动画），默认同屏 3 条、超时自动隐藏、无消息自动隐藏
 - [x] Agent 驱动：MCP `report_progress` + CLI `superagent report`，写入 MCP `instructions` 提示「每个完整阶段推送一次」，不在每步刷屏
 - [x] 消息字段：message / title / agent / progress(0–100 进度条) / kind(info·progress·success·warning·error) / ttl_seconds(3–120)
 - [x] App 主窗口「世界对话」工具页：历史消息、按 Agent / 类型 / 关键字筛选、清空历史；设置页可开关悬浮窗、默认停留时长、同屏最多条数

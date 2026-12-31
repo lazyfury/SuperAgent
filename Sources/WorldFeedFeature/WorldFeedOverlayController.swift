@@ -7,13 +7,15 @@ final class WorldFeedPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Borderless, click-through, non-activating overlay anchored at the bottom-left
-/// of the primary display. Shows the visible world-feed messages stacked from
-/// the bottom up (newest at the bottom, older messages pushed upward).
+/// Borderless, click-through, non-activating overlay anchored at the
+/// bottom-right corner of the primary display, in the blank strip beside the
+/// Dock. Shows compact text-only progress lines stacked from the bottom up
+/// (newest at the bottom, older messages pushed upward).
 @MainActor
 public final class WorldFeedOverlayController: NSObject, WorldFeedPresenting {
-    static let panelSize = NSSize(width: 396, height: 704)
-    private static let screenMargin: CGFloat = 16
+    static let panelSize = NSSize(width: 304, height: 220)
+    private static let rightMargin: CGFloat = 10
+    private static let bottomMargin: CGFloat = 8
 
     private var panel: WorldFeedPanel?
     private var hosting: NSHostingController<WorldFeedOverlayView>?
@@ -76,8 +78,8 @@ public final class WorldFeedOverlayController: NSObject, WorldFeedPresenting {
             ?? NSScreen.screens.first
         guard let screen else { return }
         let frame = NSRect(
-            x: screen.visibleFrame.minX + Self.screenMargin,
-            y: screen.visibleFrame.minY + Self.screenMargin,
+            x: screen.frame.maxX - Self.panelSize.width - Self.rightMargin,
+            y: screen.frame.minY + Self.bottomMargin,
             width: Self.panelSize.width,
             height: Self.panelSize.height
         )
@@ -91,16 +93,16 @@ public final class WorldFeedOverlayController: NSObject, WorldFeedPresenting {
     }
 }
 
-/// Transparent fixed-size container; messages stack at the bottom and new ones
-/// push older ones upward.
+/// Transparent fixed-size container; compact text lines stack at the bottom and
+/// new messages push older ones upward.
 struct WorldFeedOverlayView: View {
     let messages: [WorldFeedMessage]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 3) {
             Spacer(minLength: 0)
             ForEach(messages) { message in
-                WorldFeedBubbleView(
+                WorldFeedCompactRow(
                     message: message,
                     isLatest: message.id == messages.last?.id
                 )
@@ -110,14 +112,15 @@ struct WorldFeedOverlayView: View {
                 ))
             }
         }
-        .padding(8)
-        .frame(width: 396, height: 704, alignment: .bottomLeading)
-        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: messages.map(\.id))
+        .padding(.horizontal, 8)
+        .padding(.bottom, 2)
+        .frame(width: 304, height: 220, alignment: .bottom)
+        .animation(.easeOut(duration: 0.22), value: messages.map(\.id))
     }
 }
 
-/// Game-style translucent "world chat" bubble.
-struct WorldFeedBubbleView: View {
+/// One-line compact "world chat" text row.
+struct WorldFeedCompactRow: View {
     let message: WorldFeedMessage
     let isLatest: Bool
 
@@ -131,97 +134,37 @@ struct WorldFeedBubbleView: View {
         }
     }
 
-    private var icon: String {
-        switch message.kind {
-        case .info: return "bubble.left.fill"
-        case .progress: return "chart.bar.fill"
-        case .success: return "checkmark.circle.fill"
-        case .warning: return "exclamationmark.triangle.fill"
-        case .error: return "xmark.octagon.fill"
-        }
-    }
-
-    private var timeText: String {
-        let date = Date(timeIntervalSince1970: message.createdAt)
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "HH:mm"
-        return formatter.string(from: date)
-    }
-
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            Rectangle()
+        HStack(spacing: 6) {
+            Circle()
                 .fill(accent)
-                .frame(width: 3)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Image(systemName: icon)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(accent)
-                    Text(message.agent)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(Color.white.opacity(0.94))
-                        .lineLimit(1)
-                    if let title = message.title, !title.isEmpty {
-                        Text("· " + title)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.62))
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 4)
-                    if let progress = message.progress {
-                        Text("\(Int(progress.rounded()))%")
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundStyle(accent)
-                    }
-                    Text(timeText)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(Color.white.opacity(0.45))
-                }
-                Text(message.message)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Color.white.opacity(0.95))
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
-                if let progress = message.progress {
-                    GeometryReader { geometry in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.14))
-                            Capsule()
-                                .fill(accent)
-                                .frame(width: max(3, geometry.size.width * CGFloat(min(100, max(0, progress)) / 100)))
-                        }
-                    }
-                    .frame(height: 4)
-                }
+                .frame(width: 6, height: 6)
+            Text(message.agent)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(Color.white.opacity(0.92))
+                .lineLimit(1)
+            Text(message.message)
+                .font(.system(size: 11.5))
+                .foregroundStyle(Color.white.opacity(isLatest ? 0.96 : 0.80))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 2)
+            if let progress = message.progress {
+                Text("\(Int(progress.rounded()))%")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(accent)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color.black.opacity(isLatest ? 0.84 : 0.68),
-                            Color(red: 0.04, green: 0.06, blue: 0.11).opacity(isLatest ? 0.80 : 0.62),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(Color.black.opacity(isLatest ? 0.72 : 0.55))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(
-                    isLatest ? accent.opacity(0.42) : Color.white.opacity(0.12),
-                    lineWidth: 1
-                )
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .stroke(isLatest ? accent.opacity(0.35) : Color.white.opacity(0.10), lineWidth: 0.8)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .shadow(color: Color.black.opacity(0.35), radius: 8, x: 0, y: 4)
-        .opacity(isLatest ? 1 : 0.92)
+        .opacity(isLatest ? 1 : 0.9)
     }
 }

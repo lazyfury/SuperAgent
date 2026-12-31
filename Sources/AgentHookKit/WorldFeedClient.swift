@@ -1,7 +1,7 @@
 import AppCore
 import Foundation
 
-/// CLI/MCP-side client for posting progress updates to the app's bottom-left
+/// CLI/MCP-side client for posting progress updates to the app's bottom-right
 /// World Feed overlay over the local UNIX socket.
 public enum WorldFeedClient {
     public struct Result: Sendable, Equatable {
