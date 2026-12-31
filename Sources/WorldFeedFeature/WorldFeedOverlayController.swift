@@ -8,13 +8,13 @@ final class WorldFeedPanel: NSPanel {
 }
 
 /// Borderless, click-through, non-activating overlay anchored at the
-/// bottom-right corner of the primary display, in the blank strip beside the
-/// Dock. Shows compact text-only progress lines stacked from the bottom up
-/// (newest at the bottom, older messages pushed upward).
+/// bottom-left corner of the primary display, in the blank strip beside the
+/// Dock. Shows compact text-only progress lines (no border, square corners,
+/// highly transparent background) stacked from the bottom up.
 @MainActor
 public final class WorldFeedOverlayController: NSObject, WorldFeedPresenting {
     static let panelSize = NSSize(width: 304, height: 220)
-    private static let rightMargin: CGFloat = 10
+    private static let leftMargin: CGFloat = 10
     private static let bottomMargin: CGFloat = 8
 
     private var panel: WorldFeedPanel?
@@ -78,7 +78,7 @@ public final class WorldFeedOverlayController: NSObject, WorldFeedPresenting {
             ?? NSScreen.screens.first
         guard let screen else { return }
         let frame = NSRect(
-            x: screen.frame.maxX - Self.panelSize.width - Self.rightMargin,
+            x: screen.frame.minX + Self.leftMargin,
             y: screen.frame.minY + Self.bottomMargin,
             width: Self.panelSize.width,
             height: Self.panelSize.height
@@ -143,11 +143,13 @@ struct WorldFeedCompactRow: View {
                 .font(.system(size: 11, weight: .bold, design: .rounded))
                 .foregroundStyle(Color.white.opacity(0.92))
                 .lineLimit(1)
+                .shadow(color: Color.black.opacity(0.75), radius: 1.5, x: 0, y: 1)
             Text(message.message)
                 .font(.system(size: 11.5))
-                .foregroundStyle(Color.white.opacity(isLatest ? 0.96 : 0.80))
+                .foregroundStyle(Color.white.opacity(isLatest ? 0.98 : 0.82))
                 .lineLimit(1)
                 .truncationMode(.tail)
+                .shadow(color: Color.black.opacity(0.75), radius: 1.5, x: 0, y: 1)
             Spacer(minLength: 2)
             if let progress = message.progress {
                 Text("\(Int(progress.rounded()))%")
@@ -158,13 +160,10 @@ struct WorldFeedCompactRow: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color.black.opacity(isLatest ? 0.72 : 0.55))
+            // No border, no rounded corners, highly transparent flat strip.
+            Rectangle()
+                .fill(Color.black.opacity(isLatest ? 0.40 : 0.26))
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .stroke(isLatest ? accent.opacity(0.35) : Color.white.opacity(0.10), lineWidth: 0.8)
-        )
-        .opacity(isLatest ? 1 : 0.9)
+        .opacity(isLatest ? 1 : 0.86)
     }
 }

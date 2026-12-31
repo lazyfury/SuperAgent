@@ -3,7 +3,7 @@ import AppCore
 import Foundation
 import Observation
 
-/// Presentation sink for the bottom-right overlay. The app uses
+/// Presentation sink for the bottom-left overlay. The app uses
 /// `WorldFeedOverlayController`; tests inject a fake.
 @MainActor
 public protocol WorldFeedPresenting: AnyObject {

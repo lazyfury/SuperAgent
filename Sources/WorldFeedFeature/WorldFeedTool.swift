@@ -21,7 +21,7 @@ public final class WorldFeedTool: HelperTool, AgentHookHandling {
     public var symbol: String { "text.bubble.fill" }
 
     public var summary: String {
-        L10n.t("Agent progress updates as compact text lines at the bottom-right corner, next to the Dock.")
+        L10n.t("Agent progress updates as compact text lines at the bottom-left corner, next to the Dock.")
     }
 
     public var status: ToolStatusSummary {

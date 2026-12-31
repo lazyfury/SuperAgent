@@ -118,7 +118,7 @@ final class AppEnvironment {
         let ocrTool = OCRTool(controller: ocrController)
         self.ocrTool = ocrTool
 
-        // World Feed: bottom-right compact text overlay for agent progress updates.
+        // World Feed: bottom-left compact text overlay for agent progress updates.
         let worldFeedOverlayController = WorldFeedOverlayController()
         self.worldFeedOverlayController = worldFeedOverlayController
         let worldFeedController = WorldFeedController(
