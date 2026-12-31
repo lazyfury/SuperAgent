@@ -20,6 +20,7 @@ let package = Package(
         .target(name: "KeepAwakeFeature", dependencies: ["AppCore", "ToolKit", "AgentHookKit", "PowerKit"]),
         .target(name: "HumanFeature", dependencies: ["AppCore", "ToolKit", "AgentHookKit"]),
         .target(name: "AgentsFeature", dependencies: ["AppCore", "ToolKit", "AgentHookKit", "IntegrationKit"]),
+        .target(name: "WorldFeedFeature", dependencies: ["AppCore", "ToolKit", "AgentHookKit"]),
         .executableTarget(
             name: "superagent",
             dependencies: ["AppCore", "AgentHookKit"],
@@ -27,7 +28,7 @@ let package = Package(
         ),
         .executableTarget(name: "SuperAgentApp", dependencies: [
             "AppCore", "ToolKit", "PowerKit", "AgentHookKit", "IntegrationKit", "ScreenKit",
-            "KeepAwakeFeature", "HumanFeature", "AgentsFeature", "ScreenFeature",
+            "KeepAwakeFeature", "HumanFeature", "AgentsFeature", "ScreenFeature", "WorldFeedFeature",
         ]),
         .executableTarget(
             name: "DockUIPrototype",
@@ -39,5 +40,6 @@ let package = Package(
         .testTarget(name: "KeepAwakeFeatureTests", dependencies: ["KeepAwakeFeature", "AppCore", "AgentHookKit"]),
         .testTarget(name: "HumanFeatureTests", dependencies: ["HumanFeature", "AppCore", "AgentHookKit"]),
         .testTarget(name: "ScreenFeatureTests", dependencies: ["ScreenFeature", "AppCore", "AgentHookKit"]),
+        .testTarget(name: "WorldFeedFeatureTests", dependencies: ["WorldFeedFeature", "AppCore", "AgentHookKit"]),
     ]
 )

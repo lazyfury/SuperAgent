@@ -99,6 +99,12 @@ public final class AgentIntegrationService {
                 return IPCResponse(ok: false, error: "OCR tool is unavailable")
             }
             return await handler.handleHookRequest(request)
+        case "world-feed":
+            let toolID = (request.tool?.isEmpty == false) ? request.tool! : CLIPaths.worldFeedToolID
+            guard let handler = handlers[toolID] else {
+                return IPCResponse(ok: false, error: "World feed tool is unavailable")
+            }
+            return await handler.handleHookRequest(request)
         default:
             return IPCResponse(ok: false, error: "bad request")
         }

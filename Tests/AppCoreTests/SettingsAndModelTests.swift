@@ -31,6 +31,9 @@ struct SettingsStoreTests {
         #expect(store.showAgentBadge == true)
         #expect(store.keepAwakeOnSessionStart == false)
         #expect(store.agentScreenToolsEnabled == true)
+        #expect(store.worldFeedOverlayEnabled == true)
+        #expect(store.worldFeedDefaultTTL == 20)
+        #expect(store.worldFeedMaxVisible == 4)
     }
 
     @Test func valuesPersistAcrossStoreInstances() {
@@ -54,6 +57,9 @@ struct SettingsStoreTests {
         first.showAgentBadge = false
         first.keepAwakeOnSessionStart = true
         first.agentScreenToolsEnabled = false
+        first.worldFeedOverlayEnabled = false
+        first.worldFeedDefaultTTL = 45
+        first.worldFeedMaxVisible = 3
 
         let second = SettingsStore(defaults: defaults)
         #expect(second.defaultMode == .systemOnly)
@@ -73,6 +79,12 @@ struct SettingsStoreTests {
         #expect(second.keepAwakeOnSessionStart == true)
         #expect(second.agentScreenToolsEnabled == false)
         #expect(second.snapshot.agentScreenToolsEnabled == false)
+        #expect(second.worldFeedOverlayEnabled == false)
+        #expect(second.worldFeedDefaultTTL == 45)
+        #expect(second.worldFeedMaxVisible == 3)
+        #expect(second.snapshot.worldFeedOverlayEnabled == false)
+        #expect(second.snapshot.worldFeedDefaultTTL == 45)
+        #expect(second.snapshot.worldFeedMaxVisible == 3)
         #expect(second.snapshot.defaultMode == .systemOnly)
         #expect(second.snapshot.agentIdleTTL == 900)
         #expect(second.snapshot.silentLaunchAtLogin == false)

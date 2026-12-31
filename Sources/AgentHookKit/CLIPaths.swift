@@ -13,6 +13,8 @@ public enum CLIPaths {
     public static let captureToolID = "screen-capture"
     /// Tool id for the standalone OCR tool.
     public static let ocrToolID = "ocr"
+    /// Tool id for the World Feed progress overlay.
+    public static let worldFeedToolID = "world-feed"
     public static let mcpServerName = "superagent-human"
 
     /// Absolute path of the `keepawake` CLI to embed in hook configuration.

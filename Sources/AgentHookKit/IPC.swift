@@ -23,6 +23,8 @@ public struct IPCRequest: Codable, Sendable, Equatable {
     /// Filled in by the app's socket server from `LOCAL_PEERPID`; never trusted
     /// from the client payload.
     public var peerPID: Int32?
+    // World Feed IPC (`op == "world-feed"`): progress update from an agent.
+    public var worldFeed: WorldFeedPostRequest?
 
     public init(
         v: Int = 1,
@@ -38,7 +40,8 @@ public struct IPCRequest: Codable, Sendable, Equatable {
         requestID: String? = nil,
         humanRequest: HumanHelpRequest? = nil,
         screen: ScreenRequest? = nil,
-        peerPID: Int32? = nil
+        peerPID: Int32? = nil,
+        worldFeed: WorldFeedPostRequest? = nil
     ) {
         self.v = v
         self.op = op
@@ -54,6 +57,7 @@ public struct IPCRequest: Codable, Sendable, Equatable {
         self.humanRequest = humanRequest
         self.screen = screen
         self.peerPID = peerPID
+        self.worldFeed = worldFeed
     }
 
     public static func ping() -> IPCRequest {
@@ -68,6 +72,7 @@ public struct IPCResponse: Codable, Sendable, Equatable {
     public var error: String?
     public var humanHelp: HumanHelpStatus?
     public var screen: ScreenResult?
+    public var worldFeedMessage: WorldFeedMessage?
 
     public init(
         ok: Bool,
@@ -75,7 +80,8 @@ public struct IPCResponse: Codable, Sendable, Equatable {
         version: String? = nil,
         error: String? = nil,
         humanHelp: HumanHelpStatus? = nil,
-        screen: ScreenResult? = nil
+        screen: ScreenResult? = nil,
+        worldFeedMessage: WorldFeedMessage? = nil
     ) {
         self.ok = ok
         self.need = need
@@ -83,6 +89,7 @@ public struct IPCResponse: Codable, Sendable, Equatable {
         self.error = error
         self.humanHelp = humanHelp
         self.screen = screen
+        self.worldFeedMessage = worldFeedMessage
     }
 }
 

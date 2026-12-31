@@ -75,7 +75,7 @@ struct SuperAgentMCPHandlerTests {
         let tools = (list["result"] as? [String: Any])?["tools"] as? [[String: Any]]
         let names = tools?.compactMap { $0["name"] as? String } ?? []
         let expected = [
-            "ask_human",
+            "ask_human", "report_progress",
             "permissions", "list_windows", "screen_info",
             "capture_screen", "capture_window", "capture_region", "pick_region",
             "ocr_screen", "ocr_window", "ocr_region",

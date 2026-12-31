@@ -23,6 +23,10 @@ public struct Settings: Equatable, Sendable {
     /// Privacy switch: when false, agent-originated screen capture / OCR
     /// requests are rejected while human-initiated UI actions keep working.
     public var agentScreenToolsEnabled = true
+    // World Feed (agent progress overlay)
+    public var worldFeedOverlayEnabled = true
+    public var worldFeedDefaultTTL: TimeInterval = WorldFeedDefaults.defaultTTL
+    public var worldFeedMaxVisible: Int = WorldFeedDefaults.defaultMaxVisible
 
     public init() {}
 }
@@ -51,6 +55,9 @@ public final class SettingsStore {
         public static let keepAwakeOnSessionStart = prefix + "keepAwakeOnSessionStart"
         public static let agentScreenToolsEnabled = prefix + "agentScreenToolsEnabled"
         public static let lastScreenRegion = prefix + "lastScreenRegion"
+        public static let worldFeedOverlayEnabled = prefix + "worldFeedOverlayEnabled"
+        public static let worldFeedDefaultTTL = prefix + "worldFeedDefaultTTL"
+        public static let worldFeedMaxVisible = prefix + "worldFeedMaxVisible"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -127,6 +134,36 @@ public final class SettingsStore {
         didSet { defaults.set(agentScreenToolsEnabled, forKey: Keys.agentScreenToolsEnabled) }
     }
 
+    public var worldFeedOverlayEnabled: Bool {
+        didSet { defaults.set(worldFeedOverlayEnabled, forKey: Keys.worldFeedOverlayEnabled) }
+    }
+
+    public var worldFeedDefaultTTL: TimeInterval {
+        didSet {
+            let clamped = min(
+                WorldFeedDefaults.maximumTTL,
+                max(WorldFeedDefaults.minimumTTL, worldFeedDefaultTTL)
+            )
+            if clamped != worldFeedDefaultTTL {
+                worldFeedDefaultTTL = clamped
+            }
+            defaults.set(Int(worldFeedDefaultTTL), forKey: Keys.worldFeedDefaultTTL)
+        }
+    }
+
+    public var worldFeedMaxVisible: Int {
+        didSet {
+            let clamped = min(
+                WorldFeedDefaults.maximumMaxVisible,
+                max(WorldFeedDefaults.minimumMaxVisible, worldFeedMaxVisible)
+            )
+            if clamped != worldFeedMaxVisible {
+                worldFeedMaxVisible = clamped
+            }
+            defaults.set(worldFeedMaxVisible, forKey: Keys.worldFeedMaxVisible)
+        }
+    }
+
     /// When launching at login, stay in the menu bar without showing the main window.
     public var silentLaunchAtLogin: Bool {
         didSet { defaults.set(silentLaunchAtLogin, forKey: Keys.silentLaunchAtLogin) }
@@ -163,6 +200,19 @@ public final class SettingsStore {
         self.showAgentBadge = defaults.object(forKey: Keys.showAgentBadge) as? Bool ?? true
         self.keepAwakeOnSessionStart = defaults.object(forKey: Keys.keepAwakeOnSessionStart) as? Bool ?? false
         self.agentScreenToolsEnabled = defaults.object(forKey: Keys.agentScreenToolsEnabled) as? Bool ?? true
+        self.worldFeedOverlayEnabled = defaults.object(forKey: Keys.worldFeedOverlayEnabled) as? Bool ?? true
+        let worldFeedTTL = defaults.object(forKey: Keys.worldFeedDefaultTTL) as? TimeInterval
+            ?? WorldFeedDefaults.defaultTTL
+        self.worldFeedDefaultTTL = min(
+            WorldFeedDefaults.maximumTTL,
+            max(WorldFeedDefaults.minimumTTL, worldFeedTTL)
+        )
+        let maxVisible = defaults.object(forKey: Keys.worldFeedMaxVisible) as? Int
+            ?? WorldFeedDefaults.defaultMaxVisible
+        self.worldFeedMaxVisible = min(
+            WorldFeedDefaults.maximumMaxVisible,
+            max(WorldFeedDefaults.minimumMaxVisible, maxVisible)
+        )
     }
 
     /// Copies preferences from earlier names (Agent Helper v2.x and KeepAwake
@@ -178,7 +228,8 @@ public final class SettingsStore {
             Keys.hideMenuBarIcon, Keys.silentLaunchAtLogin, Keys.silentLaunchForToolRequests,
             Keys.agentsEnabled, Keys.agentMode,
             Keys.agentIdleTTL, Keys.agentMaxLease, Keys.showAgentBadge, Keys.keepAwakeOnSessionStart,
-            Keys.agentScreenToolsEnabled,
+            Keys.agentScreenToolsEnabled, Keys.worldFeedOverlayEnabled,
+            Keys.worldFeedDefaultTTL, Keys.worldFeedMaxVisible,
         ]
         // Only migrate into an empty new domain; checking a single key (e.g.
         // defaultMode, which is rarely written) would re-run the migration and
@@ -221,6 +272,9 @@ public final class SettingsStore {
         s.showAgentBadge = showAgentBadge
         s.keepAwakeOnSessionStart = keepAwakeOnSessionStart
         s.agentScreenToolsEnabled = agentScreenToolsEnabled
+        s.worldFeedOverlayEnabled = worldFeedOverlayEnabled
+        s.worldFeedDefaultTTL = worldFeedDefaultTTL
+        s.worldFeedMaxVisible = worldFeedMaxVisible
         return s
     }
 }

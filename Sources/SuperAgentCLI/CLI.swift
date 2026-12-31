@@ -60,6 +60,8 @@ enum CLI {
             return runScreenTools(args)
         case "audit":
             return runAudit(args)
+        case "report":
+            return runReport(args)
         case "human":
             return runHuman(args)
         case "capture":
@@ -412,6 +414,79 @@ enum CLI {
             FileHandle.standardError.write(Data("Usage: superagent audit path|tail [--limit N]\n".utf8))
             return 2
         }
+    }
+
+    private static func runReport(_ args: [String]) -> Int32 {
+        let (positionals, flags) = splitPositionalAndFlags(args)
+        let message = (flags["message"] ?? positionals.joined(separator: " "))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isEmpty else {
+            FileHandle.standardError.write(Data("report: a message is required\n".utf8))
+            printReportUsage()
+            return 2
+        }
+        var request = WorldFeedPostRequest(
+            message: message,
+            title: flags["title"],
+            agent: flags["agent"] ?? "cli"
+        )
+        if let raw = flags["progress"], !raw.isEmpty {
+            guard let value = Double(raw), value.isFinite, (0...100).contains(value) else {
+                FileHandle.standardError.write(Data("report: --progress must be between 0 and 100\n".utf8))
+                return 2
+            }
+            request.progress = value
+        }
+        if let raw = flags["kind"], !raw.isEmpty {
+            guard let kind = WorldFeedKind(rawValue: raw.lowercased()) else {
+                FileHandle.standardError.write(Data("report: --kind must be info|progress|success|warning|error\n".utf8))
+                return 2
+            }
+            request.kind = kind
+        }
+        if let raw = flags["ttl"], !raw.isEmpty {
+            guard let value = Double(raw),
+                  value.isFinite,
+                  (WorldFeedDefaults.minimumTTL...WorldFeedDefaults.maximumTTL).contains(value) else {
+                FileHandle.standardError.write(Data("report: --ttl must be between 3 and 120 seconds\n".utf8))
+                return 2
+            }
+            request.ttlSeconds = value
+        }
+        let result = WorldFeedClient.post(request)
+        if let message = result.message {
+            let payload: [String: Any] = [
+                "ok": true,
+                "id": message.id,
+                "agent": message.agent,
+                "kind": message.kind.rawValue,
+                "expires_at": message.expiresAt,
+            ]
+            if let data = try? JSONSerialization.data(
+                withJSONObject: payload,
+                options: [.sortedKeys, .withoutEscapingSlashes]
+            ), let text = String(data: data, encoding: .utf8) {
+                print(text)
+            }
+            return 0
+        }
+        FileHandle.standardError.write(Data("report: \(result.error ?? "failed to post update")\n".utf8))
+        return 1
+    }
+
+    private static func printReportUsage() {
+        print("""
+        USAGE
+          superagent report <message> [--title <text>] [--progress 0-100]
+                                     [--kind info|progress|success|warning|error]
+                                     [--ttl <seconds 3-120>] [--agent <name>]
+          superagent report --message <text> [options]
+
+        Posts a progress update to the Super Agent bottom-left World Feed
+        overlay. Agents should call it once at the end of each complete stage
+        or milestone (and once at completion), not for every small step.
+        Prints JSON {"ok":true,"id":"…","agent":"…","kind":"…"}.
+        """)
     }
 
     // MARK: - human
@@ -1286,6 +1361,8 @@ enum CLI {
           superagent menubar show|hide|status  show/hide the menu bar icon (or print its state)
           superagent screen-tools status|pause|resume  pause/resume agent capture & OCR
           superagent audit path|tail [--limit N]       audit log of capture/OCR/human-help actions
+          superagent report <message> [--title <text>] [--progress 0-100] [--kind info|progress|success|warning|error] [--ttl <s>]
+                                                       post a progress update to the bottom-left World Feed overlay
           superagent human ask --message <text> [--title <text>] [--steps "a;b"]
                                 [--x <pt> --y <pt> [--width <pt> --height <pt>]]
                                 [--timeout <seconds>] [--agent <name>]

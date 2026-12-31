@@ -9,6 +9,7 @@ import PowerKit
 import ScreenFeature
 import ScreenKit
 import ToolKit
+import WorldFeedFeature
 
 /// Composition root: builds the shared services, the tools and the shell state.
 /// Add a new tool by constructing it here and appending it to `ToolRegistry`.
@@ -29,6 +30,9 @@ final class AppEnvironment {
     let captureTool: CaptureTool
     let ocrController: ScreenToolController
     let ocrTool: OCRTool
+    let worldFeedOverlayController: WorldFeedOverlayController
+    let worldFeedController: WorldFeedController
+    let worldFeedTool: WorldFeedTool
     let registry: ToolRegistry
     let selection: ToolSelection
     let driver: IOPMAssertionDriver
@@ -114,7 +118,20 @@ final class AppEnvironment {
         let ocrTool = OCRTool(controller: ocrController)
         self.ocrTool = ocrTool
 
-        self.registry = ToolRegistry(tools: [keepAwakeTool, humanTool, agentsTool, captureTool, ocrTool])
+        // World Feed: bottom-left overlay for agent progress updates.
+        let worldFeedOverlayController = WorldFeedOverlayController()
+        self.worldFeedOverlayController = worldFeedOverlayController
+        let worldFeedController = WorldFeedController(
+            presenter: worldFeedOverlayController,
+            settings: settings
+        )
+        self.worldFeedController = worldFeedController
+        let worldFeedTool = WorldFeedTool(controller: worldFeedController, settings: settings)
+        self.worldFeedTool = worldFeedTool
+
+        self.registry = ToolRegistry(tools: [
+            keepAwakeTool, humanTool, agentsTool, captureTool, ocrTool, worldFeedTool,
+        ])
         self.selection = ToolSelection(selectedToolID: keepAwakeTool.id)
         self.shellController = ShellController(launchAtLogin: LaunchAtLoginService())
 
@@ -122,6 +139,7 @@ final class AppEnvironment {
         integration.registerHandler(toolID: humanTool.id, handler: humanTool)
         integration.registerHandler(toolID: captureTool.id, handler: captureTool)
         integration.registerHandler(toolID: ocrTool.id, handler: ocrTool)
+        integration.registerHandler(toolID: worldFeedTool.id, handler: worldFeedTool)
     }
 
     func start() {

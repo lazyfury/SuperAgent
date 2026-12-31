@@ -193,6 +193,47 @@ struct AgentIntegrationServiceTests {
         #expect(ocrHandler.requests.first?.tool == nil)
     }
 
+    @Test func worldFeedRequestsRouteToWorldFeedHandler() async {
+        let stack = TestStack()
+        let feedHandler = RecordingHandler(
+            response: IPCResponse(
+                ok: true,
+                version: AppInfo.version,
+                worldFeedMessage: WorldFeedMessage(
+                    id: "w1", agent: "pi", message: "hi", kind: .info, createdAt: 1, expiresAt: 2
+                )
+            )
+        )
+        stack.service.registerHandler(toolID: "world-feed", handler: feedHandler)
+        let request = IPCRequest(
+            op: "world-feed",
+            action: "post",
+            worldFeed: WorldFeedPostRequest(message: "hi", agent: "pi")
+        )
+        let response = await stack.service.handle(request)
+        #expect(response.ok)
+        #expect(response.worldFeedMessage?.id == "w1")
+        #expect(feedHandler.requests == [request])
+
+        // Missing tool id defaults to the World Feed tool for `op == "world-feed"`.
+        let defaultTool = IPCRequest(
+            op: "world-feed", action: "post", worldFeed: WorldFeedPostRequest(message: "again")
+        )
+        let routed = await stack.service.handle(defaultTool)
+        #expect(routed.ok)
+        #expect(feedHandler.requests.count == 2)
+        #expect(feedHandler.requests.last == defaultTool)
+    }
+
+    @Test func worldFeedRequestWithoutHandlerFails() async {
+        let stack = TestStack(registerHandler: false)
+        let response = await stack.service.handle(IPCRequest(
+            op: "world-feed", action: "post", worldFeed: WorldFeedPostRequest(message: "hi")
+        ))
+        #expect(!response.ok)
+        #expect(response.error != nil)
+    }
+
     @Test func screenRequestWithoutHandlerFails() async {
         let stack = TestStack(registerHandler: false)
         let capture = await stack.service.handle(IPCRequest(
@@ -399,6 +440,63 @@ private final class HumanCancelRecorder: @unchecked Sendable {
         lock.lock()
         cancels += 1
         lock.unlock()
+    }
+}
+
+struct WorldFeedClientTests {
+    @Test func postsUpdateOverSocketAndReturnsPostedMessage() async throws {
+        let path = "/tmp/ah-wf-\(UUID().uuidString.prefix(8)).sock"
+        let url = URL(fileURLWithPath: path)
+        let captured = CapturedRequestBox()
+        let server = AgentLeaseServer(socketURL: url) { request in
+            captured.set(request)
+            guard let post = request.worldFeed else {
+                return IPCResponse(ok: false, error: "missing world feed request")
+            }
+            return IPCResponse(
+                ok: true,
+                worldFeedMessage: WorldFeedMessage(
+                    id: "posted-1",
+                    agent: post.agent ?? "agent",
+                    title: post.title,
+                    message: post.message,
+                    progress: post.progress,
+                    kind: post.kind ?? .info,
+                    createdAt: 100,
+                    expiresAt: 120
+                )
+            )
+        }
+        try server.start()
+        defer { server.stop() }
+
+        let result = await Task.detached {
+            WorldFeedClient.post(
+                WorldFeedPostRequest(
+                    message: "  Stage done  ",
+                    title: "Stage",
+                    progress: 50,
+                    kind: .success,
+                    ttlSeconds: 10
+                ),
+                agent: "pi",
+                launchIfNeeded: false,
+                candidateURLs: [url]
+            )
+        }.value
+        #expect(result.error == nil)
+        #expect(result.message?.id == "posted-1")
+        #expect(result.message?.message == "Stage done")
+        let request = captured.request
+        #expect(request?.op == "world-feed")
+        #expect(request?.tool == "world-feed")
+        #expect(request?.action == "post")
+        #expect(request?.worldFeed?.agent == "pi")
+        #expect(request?.worldFeed?.message == "Stage done")
+        #expect(request?.worldFeed?.title == "Stage")
+        #expect(request?.worldFeed?.progress == 50)
+        #expect(request?.worldFeed?.kind == .success)
+        #expect(request?.worldFeed?.ttlSeconds == 10)
     }
 }
 

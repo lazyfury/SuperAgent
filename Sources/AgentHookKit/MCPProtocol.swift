@@ -12,6 +12,7 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
     public typealias AskHandler = (HumanHelpRequest) -> HumanHelpClient.Result
     public typealias CaptureHandler = (ScreenRequest) -> ScreenResult
     public typealias OCRHandler = (ScreenRequest) -> ScreenResult
+    public typealias ReportHandler = (WorldFeedPostRequest) -> WorldFeedClient.Result
 
     /// Protocol versions this server accepts; if a client asks for an unknown
     /// version we negotiate down to the newest one we implement instead of
@@ -22,6 +23,7 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
     private let ask: AskHandler
     private let capture: CaptureHandler
     private let ocr: OCRHandler
+    private let report: ReportHandler
     /// `tools/call` may run concurrently on separate tasks, so session state is
     /// guarded by a lock.
     private let stateLock = NSLock()
@@ -46,14 +48,65 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
     public init(
         ask: @escaping AskHandler = { HumanHelpClient.ask($0, isCancelled: { Task.isCancelled }) },
         capture: @escaping CaptureHandler = { ScreenClient.perform($0) },
-        ocr: @escaping OCRHandler = { ScreenClient.perform($0) }
+        ocr: @escaping OCRHandler = { ScreenClient.perform($0) },
+        report: @escaping ReportHandler = { WorldFeedClient.post($0) }
     ) {
         self.ask = ask
         self.capture = capture
         self.ocr = ocr
+        self.report = report
     }
 
     public static let toolName = "ask_human"
+    public static let reportProgressToolName = "report_progress"
+
+    public static let reportProgressDescription = """
+    Post a short progress update to the Super Agent bottom-left floating "world feed" overlay (display-only; the human cannot reply here). \
+    Use it once at the end of each complete stage or milestone of a multi-step task, plus a final summary when the task is done. \
+    Keep each message concise (what was done / what is next) and do not call it for every small tool step or while merely thinking.
+    """
+
+    public static var reportProgressInputSchema: [String: Any] {
+        [
+            "type": "object",
+            "properties": [
+                "message": [
+                    "type": "string",
+                    "description": "Progress update shown to the human (one per completed stage; keep it short).",
+                ],
+                "title": [
+                    "type": "string",
+                    "description": "Optional short stage/task title.",
+                ],
+                "progress": [
+                    "type": "number",
+                    "description": "Optional completion percentage 0-100.",
+                ],
+                "kind": [
+                    "type": "string",
+                    "enum": WorldFeedKind.allCases.map(\.rawValue),
+                    "description": "Message style: info (default), progress, success, warning, error.",
+                ],
+                "ttl_seconds": [
+                    "type": "number",
+                    "description": "How long the bubble stays on screen (3-120s; default 20s or the app setting).",
+                ],
+                "agent": [
+                    "type": "string",
+                    "description": "Optional displayed agent name override.",
+                ],
+            ],
+            "required": ["message"],
+        ]
+    }
+
+    public static var reportProgressTool: [String: Any] {
+        [
+            "name": reportProgressToolName,
+            "description": reportProgressDescription,
+            "inputSchema": reportProgressInputSchema,
+        ]
+    }
 
     public static let toolDescription = """
     Ask the human for hands-on help (click, verify, inspect UI) via a floating guidance card at a screen-point target (x/y, optional width/height top-left origin; use pixel_to_point from captures for image pixels). \
@@ -137,7 +190,7 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
                     "name": CLIPaths.mcpServerName,
                     "version": AppInfo.version,
                 ],
-                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen. Screen tools: call permissions before using capture_*/ocr_* tools and check screen_recording. If screen_recording=false (or any capture/OCR call reports permission_unavailable), the capture/OCR tools are temporarily unavailable: do not call or retry them until the user grants Screen Recording and a later permissions call returns screen_recording=true; list_windows, screen_info, ask_human and image_resize still work. Otherwise start with list_windows / screen_info; read screen text with ocr_window / ocr_screen / ocr_region first (plain text, capped at max_chars; boxes=true only when coordinates are needed); use capture_* (default tier m JPEG, pixel_to_point for coordinates) only for visual layout/icons or verification; pass inline=true to also receive the captured image as an inline content block. find_text searches OCR lines for a label and returns only matching lines with boxes. pick_region lets the human drag-select a reusable region. capture_sequence captures the same region repeatedly and returns one comparison sheet; compare_images locally combines existing images into a grid or diff heatmap sheet (first image is the baseline). image_resize scales/transcodes local images (default tier m JPEG). This server does not control mouse/keyboard or browsers; for those use external open-source tools (see docs/open-source-tools.md).",
+                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen. For multi-step tasks, call report_progress once at the end of each complete stage or milestone (and a final summary when done) so the human can follow your progress in the bottom-left world-feed overlay; keep updates concise and do not report every tiny step. Screen tools: call permissions before using capture_*/ocr_* tools and check screen_recording. If screen_recording=false (or any capture/OCR call reports permission_unavailable), the capture/OCR tools are temporarily unavailable: do not call or retry them until the user grants Screen Recording and a later permissions call returns screen_recording=true; list_windows, screen_info, ask_human and image_resize still work. Otherwise start with list_windows / screen_info; read screen text with ocr_window / ocr_screen / ocr_region first (plain text, capped at max_chars; boxes=true only when coordinates are needed); use capture_* (default tier m JPEG, pixel_to_point for coordinates) only for visual layout/icons or verification; pass inline=true to also receive the captured image as an inline content block. find_text searches OCR lines for a label and returns only matching lines with boxes. pick_region lets the human drag-select a reusable region. capture_sequence captures the same region repeatedly and returns one comparison sheet; compare_images locally combines existing images into a grid or diff heatmap sheet (first image is the baseline). image_resize scales/transcodes local images (default tier m JPEG). This server does not control mouse/keyboard or browsers; for those use external open-source tools (see docs/open-source-tools.md).",
             ]
             return encodeResult(id: id, result: result)
 
@@ -161,7 +214,7 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
                     + MCPCaptureSequenceTool.tools
             ).map(annotatingAvailability)
             return encodeResult(id: id, result: [
-                "tools": [askHuman]
+                "tools": [askHuman, Self.reportProgressTool]
                     + screenTools
                     + MCPImageToolCatalog.tools
                     + MCPCompareToolCatalog.tools,
@@ -182,6 +235,9 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
             return encodeError(id: id, code: -32602, message: "Missing tool name")
         }
         let args = params["arguments"] as? [String: Any] ?? [:]
+        if name == Self.reportProgressToolName {
+            return handleReportProgressCall(id: id, args: args)
+        }
         if MCPCaptureToolCatalog.isCaptureTool(name) {
             return handleScreenToolCall(id: id, name: name, args: args, isCapture: true)
         }
@@ -364,6 +420,70 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
             text: "Error: \(result.error ?? "OCR returned no line boxes to search")",
             isError: true
         )
+    }
+
+    private func handleReportProgressCall(id: Any, args: [String: Any]) -> Data? {
+        guard let rawMessage = args["message"] as? String,
+              !rawMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return encodeToolResult(id: id, text: "Error: 'message' is required.", isError: true)
+        }
+        do {
+            let title = try MCPArgumentParsing.optionalString(args, "title")
+            let agentArg = try MCPArgumentParsing.optionalString(args, "agent")
+            let progress = try MCPArgumentParsing.optionalDouble(args, "progress")
+            let ttl = try MCPArgumentParsing.optionalDouble(args, "ttl_seconds")
+            let kindArg = try MCPArgumentParsing.optionalString(args, "kind")
+            var kind: WorldFeedKind = .info
+            if let kindArg, !kindArg.isEmpty {
+                let normalized = kindArg.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard let parsed = WorldFeedKind(rawValue: normalized) else {
+                    return encodeToolResult(
+                        id: id,
+                        text: "Error: 'kind' must be one of info, progress, success, warning, error.",
+                        isError: true
+                    )
+                }
+                kind = parsed
+            }
+            if let progress, !(0...100).contains(progress) {
+                return encodeToolResult(id: id, text: "Error: 'progress' must be between 0 and 100.", isError: true)
+            }
+            if let ttl,
+               !(WorldFeedDefaults.minimumTTL...WorldFeedDefaults.maximumTTL).contains(ttl) {
+                return encodeToolResult(id: id, text: "Error: 'ttl_seconds' must be between 3 and 120.", isError: true)
+            }
+            guard let request = WorldFeedPostRequest(
+                message: rawMessage,
+                title: title,
+                agent: currentClientName() ?? agentArg ?? "mcp",
+                progress: progress,
+                kind: kind,
+                ttlSeconds: ttl
+            ).normalized() else {
+                return encodeToolResult(id: id, text: "Error: 'message' is required.", isError: true)
+            }
+            let result = report(request)
+            if let posted = result.message {
+                let payload: [String: Any] = [
+                    "ok": true,
+                    "id": posted.id,
+                    "agent": posted.agent,
+                    "kind": posted.kind.rawValue,
+                    "expires_at": posted.expiresAt,
+                ]
+                let text = jsonString(payload) ?? "{\"ok\":true}"
+                return encodeToolResult(id: id, text: text, isError: false, structured: payload)
+            }
+            return encodeToolResult(
+                id: id,
+                text: "Error: \(result.error ?? "Could not post progress update")",
+                isError: true
+            )
+        } catch let error as MCPScreenRequestError {
+            return encodeToolResult(id: id, text: "Error: \(error.message)", isError: true)
+        } catch {
+            return encodeToolResult(id: id, text: "Error: \(error.localizedDescription)", isError: true)
+        }
     }
 
     private func handleCaptureSequenceCall(id: Any, args: [String: Any]) -> Data? {

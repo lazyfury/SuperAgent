@@ -88,6 +88,16 @@
 - [x] `capture_sequence` / CLI `superagent capture sequence`：同一区域连续截图 N 次并自动合成对比图（MCP 权限门控、参数校验）
 - [ ] UI 内连续对比历史视图（目前通过 CLI/MCP 或多次截图后调用 `image compare`）
 
+## 阶段 7：世界对话（World Feed 进度悬浮窗）
+
+- [x] 屏幕左下角游戏「世界频道」风格深色半透明悬浮窗：无边框、非激活、点击穿透、跨 Space/全屏可见、固定主屏 `visibleFrame` 左下角
+- [x] 新消息从底部弹出、旧消息向上推（SwiftUI 过渡动画），超时自动淡出、无消息自动隐藏
+- [x] Agent 驱动：MCP `report_progress` + CLI `superagent report`，写入 MCP `instructions` 提示「每个完整阶段推送一次」，不在每步刷屏
+- [x] 消息字段：message / title / agent / progress(0–100 进度条) / kind(info·progress·success·warning·error) / ttl_seconds(3–120)
+- [x] App 主窗口「世界对话」工具页：历史消息、按 Agent / 类型 / 关键字筛选、清空历史；设置页可开关悬浮窗、默认停留时长、同屏最多条数
+- [x] 历史持久化 `world-feed.json`（0600，最多 100 条）；IPC `op: "world-feed"` 路由与测试
+- [ ] 可选后续：悬浮窗样式主题（字号/位置/多屏跟随）、更多消息来源（Human Help/系统事件汇入世界频道）
+
 ## 后续路线（未在本次范围）
 
 - 更多 Agent 适配器与版本/兼容性检测（见阶段 4 未完成项）

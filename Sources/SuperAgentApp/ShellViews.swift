@@ -96,36 +96,39 @@ struct PopoverRootView: View {
     }
 
     private func toolSwitcher(_ tools: [any HelperTool]) -> some View {
-        HStack(spacing: 6) {
-            ForEach(tools, id: \.id) { tool in
-                let selected = tool.id == (selectedTool?.id ?? "")
-                Button {
-                    environment.selection.select(tool.id)
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: tool.symbol)
-                            .font(.system(size: 11, weight: .medium))
-                        Text(tool.name)
-                            .lineLimit(1)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(tools, id: \.id) { tool in
+                    let selected = tool.id == (selectedTool?.id ?? "")
+                    Button {
+                        environment.selection.select(tool.id)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: tool.symbol)
+                                .font(.system(size: 11, weight: .medium))
+                            Text(tool.name)
+                                .lineLimit(1)
+                        }
+                        .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(selected ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.06))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(selected ? Color.accentColor : Color.clear, lineWidth: 1)
+                        )
+                        .contentShape(Rectangle())
+                        .fixedSize(horizontal: true, vertical: false)
                     }
-                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(selected ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.06))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(selected ? Color.accentColor : Color.clear, lineWidth: 1)
-                    )
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .help(tool.summary)
                 }
-                .buttonStyle(.plain)
-                .help(tool.summary)
             }
+            .padding(.horizontal, 12)
         }
-        .padding(.horizontal, 12)
     }
 }
 
