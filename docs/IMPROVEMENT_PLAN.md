@@ -96,7 +96,9 @@
 - [x] 消息字段：message / title / agent / progress(0–100 进度条) / kind(info·progress·success·warning·error) / ttl_seconds(3–120)
 - [x] App 主窗口「世界对话」工具页：历史消息、按 Agent / 类型 / 关键字筛选、清空历史；设置页可开关悬浮窗、默认停留时长、同屏最多条数
 - [x] 历史持久化 `world-feed.json`（0600，最多 100 条）；IPC `op: "world-feed"` 路由与测试
-- [ ] 可选后续：悬浮窗样式主题（字号/位置/多屏跟随）、更多消息来源（Human Help/系统事件汇入世界频道）
+- [x] 多会话区分：消息增加 `session` 标签，显示 `agent·session` 并按发送者标签着色；MCP 未传 `session` 时自动附加进程短标签兜底，CLI 自动识别所属 Agent/进程会话并支持 `--session`；主窗口增加「会话」筛选
+- [x] 样式收敛：左下角 Dock 旁紧凑单行文本、无边框直角、高透明背景、左边距 2pt
+- [ ] 可选后续：悬浮窗样式主题（字号/多屏跟随）、更多消息来源（Human Help/系统事件汇入世界频道）
 
 ## 后续路线（未在本次范围）
 

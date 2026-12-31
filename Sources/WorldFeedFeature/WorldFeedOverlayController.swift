@@ -118,6 +118,31 @@ struct WorldFeedOverlayView: View {
     }
 }
 
+/// Stable pastel name colors so concurrent sessions/agents are visually
+/// distinguishable like player names in a game world chat.
+enum WorldFeedPalette {
+    private static let palette: [(Double, Double, Double)] = [
+        (1.00, 0.84, 0.42),
+        (0.52, 0.86, 1.00),
+        (0.68, 0.96, 0.56),
+        (1.00, 0.68, 0.48),
+        (0.82, 0.70, 1.00),
+        (0.48, 0.93, 0.82),
+        (1.00, 0.72, 0.86),
+        (0.64, 0.80, 1.00),
+    ]
+
+    static func color(for key: String) -> Color {
+        var hash: UInt64 = 1_469_598_103_934_665_603
+        for byte in key.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 1_099_511_628_211
+        }
+        let entry = palette[Int(hash % UInt64(palette.count))]
+        return Color(red: entry.0, green: entry.1, blue: entry.2)
+    }
+}
+
 /// One-line compact "world chat" text row.
 struct WorldFeedCompactRow: View {
     let message: WorldFeedMessage
@@ -138,10 +163,11 @@ struct WorldFeedCompactRow: View {
             Circle()
                 .fill(accent)
                 .frame(width: 6, height: 6)
-            Text(message.agent)
+            Text(message.displayLabel)
                 .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.white.opacity(0.92))
+                .foregroundStyle(WorldFeedPalette.color(for: message.displayLabel))
                 .lineLimit(1)
+                .layoutPriority(1)
                 .shadow(color: Color.black.opacity(0.75), radius: 1.5, x: 0, y: 1)
             Text(message.message)
                 .font(.system(size: 11.5))

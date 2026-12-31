@@ -49,6 +49,7 @@ struct MCPWorldFeedTests {
                 return WorldFeedClient.Result(message: WorldFeedMessage(
                     id: box.postedID,
                     agent: request.agent ?? "mcp",
+                    session: request.session,
                     title: request.title,
                     message: request.message,
                     progress: request.progress,
@@ -67,6 +68,7 @@ struct MCPWorldFeedTests {
                 "arguments": [
                     "message": "  Stage 2 complete: UI wired  ",
                     "title": "Implementation",
+                    "session": "task-login",
                     "progress": 60,
                     "kind": "success",
                     "ttl_seconds": 25,
@@ -78,6 +80,7 @@ struct MCPWorldFeedTests {
         #expect(request.message == "Stage 2 complete: UI wired")
         #expect(request.title == "Implementation")
         #expect(request.agent == "opencode")
+        #expect(request.session == "task-login")
         #expect(request.progress == 60)
         #expect(request.kind == .success)
         #expect(request.ttlSeconds == 25)
@@ -85,6 +88,7 @@ struct MCPWorldFeedTests {
         let text = worldResultText(response) ?? ""
         #expect(text.contains("\"ok\":true"))
         #expect(text.contains("\"id\":\"wf-1\""))
+        #expect(text.contains("\"session\":\"task-login\""))
         let structured = (response["result"] as? [String: Any])?["structuredContent"] as? [String: Any]
         #expect(structured?["ok"] as? Bool == true)
         #expect(structured?["agent"] as? String == "opencode")
@@ -143,6 +147,9 @@ struct MCPWorldFeedTests {
         #expect(box.requests[0].kind == .info)
         #expect(box.requests[0].progress == nil)
         #expect(box.requests[0].agent == "opencode")
+        // Omitted session gets a stable per-process fallback tag so concurrent
+        // MCP sessions/processes remain distinguishable.
+        #expect(box.requests[0].session == WorldFeedSessionTag.tag(forPID: getpid()))
     }
 
     @Test func reportProgressToolIsListedAndNotScreenPermissionGated() {
@@ -196,5 +203,6 @@ struct MCPWorldFeedTests {
         #expect(instructions.contains("report_progress"))
         #expect(instructions.contains("complete stage"))
         #expect(instructions.contains("world-feed"))
+        #expect(instructions.contains("session"))
     }
 }

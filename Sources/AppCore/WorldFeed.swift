@@ -16,6 +16,7 @@ public enum WorldFeedDefaults {
     public static let maxMessageLength = 500
     public static let maxTitleLength = 80
     public static let maxAgentLength = 64
+    public static let maxSessionLength = 32
     public static let maxHistory = 100
     public static let defaultMaxVisible = 3
     public static let minimumMaxVisible = 1
@@ -27,6 +28,8 @@ public struct WorldFeedPostRequest: Codable, Equatable, Sendable {
     public var message: String
     public var title: String?
     public var agent: String?
+    /// Short label distinguishing concurrent sessions/tasks of the same agent.
+    public var session: String?
     /// Optional completion percentage (0–100).
     public var progress: Double?
     public var kind: WorldFeedKind?
@@ -37,6 +40,7 @@ public struct WorldFeedPostRequest: Codable, Equatable, Sendable {
         message: String,
         title: String? = nil,
         agent: String? = nil,
+        session: String? = nil,
         progress: Double? = nil,
         kind: WorldFeedKind? = nil,
         ttlSeconds: Double? = nil
@@ -44,6 +48,7 @@ public struct WorldFeedPostRequest: Codable, Equatable, Sendable {
         self.message = message
         self.title = title
         self.agent = agent
+        self.session = session
         self.progress = progress
         self.kind = kind
         self.ttlSeconds = ttlSeconds
@@ -64,6 +69,11 @@ public struct WorldFeedPostRequest: Codable, Equatable, Sendable {
             ? nil
             : String(trimmedAgent!.prefix(WorldFeedDefaults.maxAgentLength))
 
+        let trimmedSession = session?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedSession: String? = (trimmedSession?.isEmpty ?? true)
+            ? nil
+            : String(trimmedSession!.prefix(WorldFeedDefaults.maxSessionLength))
+
         let cleanedProgress: Double?
         if let progress, progress.isFinite {
             cleanedProgress = min(100, max(0, progress))
@@ -82,6 +92,7 @@ public struct WorldFeedPostRequest: Codable, Equatable, Sendable {
             message: String(trimmedMessage.prefix(WorldFeedDefaults.maxMessageLength)),
             title: cleanedTitle,
             agent: cleanedAgent,
+            session: cleanedSession,
             progress: cleanedProgress,
             kind: kind ?? .info,
             ttlSeconds: cleanedTTL
@@ -99,6 +110,7 @@ public struct WorldFeedPostRequest: Codable, Equatable, Sendable {
 public struct WorldFeedMessage: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var agent: String
+    public var session: String?
     public var title: String?
     public var message: String
     public var progress: Double?
@@ -109,6 +121,7 @@ public struct WorldFeedMessage: Codable, Equatable, Sendable, Identifiable {
     public init(
         id: String,
         agent: String,
+        session: String? = nil,
         title: String? = nil,
         message: String,
         progress: Double? = nil,
@@ -118,11 +131,41 @@ public struct WorldFeedMessage: Codable, Equatable, Sendable, Identifiable {
     ) {
         self.id = id
         self.agent = agent
+        self.session = session
         self.title = title
         self.message = message
         self.progress = progress
         self.kind = kind
         self.createdAt = createdAt
         self.expiresAt = expiresAt
+    }
+
+    /// Human-readable sender label, e.g. `opencode·a1b`.
+    public var displayLabel: String {
+        if let session, !session.isEmpty {
+            return "\(agent)·\(session)"
+        }
+        return agent
+    }
+}
+
+/// Short deterministic session tag derived from a process id, used as a
+/// fallback so concurrent agent sessions/processes can be told apart even
+/// when the caller does not pass an explicit session label.
+public enum WorldFeedSessionTag {
+    private static let alphabet = Array("0123456789abcdefghijklmnopqrstuvwxyz")
+
+    public static func tag(forPID pid: Int32) -> String {
+        guard pid > 0 else { return "000" }
+        var value = Int(UInt32(bitPattern: pid))
+        var chars: [Character] = []
+        repeat {
+            chars.insert(alphabet[value % alphabet.count], at: 0)
+            value /= alphabet.count
+        } while value > 0 && chars.count < 3
+        while chars.count < 3 {
+            chars.insert("0", at: 0)
+        }
+        return String(chars)
     }
 }

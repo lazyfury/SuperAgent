@@ -57,7 +57,7 @@ public struct WorldFeedPopoverView: View {
                         Image(systemName: worldFeedIcon(for: latest.kind))
                             .font(.system(size: 11))
                             .foregroundStyle(worldFeedColor(for: latest.kind))
-                        Text(latest.agent)
+                        Text(latest.displayLabel)
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
                         if let title = latest.title, !title.isEmpty {
@@ -189,43 +189,60 @@ public struct WorldFeedMainView: View {
                 }
             }
 
-            HStack(spacing: 8) {
-                Picker(L10n.t("Agent"), selection: Binding(
-                    get: { controller.filterAgent },
-                    set: { controller.filterAgent = $0 }
-                )) {
-                    Text(L10n.t("All agents")).tag(String?.none)
-                    ForEach(controller.availableAgents, id: \.self) { agent in
-                        Text(agent).tag(String?.some(agent))
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Picker(L10n.t("Agent"), selection: Binding(
+                        get: { controller.filterAgent },
+                        set: { controller.filterAgent = $0 }
+                    )) {
+                        Text(L10n.t("All agents")).tag(String?.none)
+                        ForEach(controller.availableAgents, id: \.self) { agent in
+                            Text(agent).tag(String?.some(agent))
+                        }
                     }
+                    .labelsHidden()
+                    .frame(width: 120)
+
+                    Picker(L10n.t("Session"), selection: Binding(
+                        get: { controller.filterSessionKey },
+                        set: { controller.filterSessionKey = $0 }
+                    )) {
+                        Text(L10n.t("All sessions")).tag(String?.none)
+                        ForEach(controller.availableSessionKeys, id: \.self) { key in
+                            Text(key).tag(String?.some(key))
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 150)
+
+                    Picker(L10n.t("Kind"), selection: Binding(
+                        get: { controller.filterKind },
+                        set: { controller.filterKind = $0 }
+                    )) {
+                        Text(L10n.t("All kinds")).tag(WorldFeedKind?.none)
+                        ForEach(WorldFeedKind.allCases, id: \.self) { kind in
+                            Text(kind.rawValue).tag(WorldFeedKind?.some(kind))
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 105)
+                    Spacer(minLength: 0)
                 }
-                .labelsHidden()
-                .frame(width: 130)
 
-                Picker(L10n.t("Kind"), selection: Binding(
-                    get: { controller.filterKind },
-                    set: { controller.filterKind = $0 }
-                )) {
-                    Text(L10n.t("All kinds")).tag(WorldFeedKind?.none)
-                    ForEach(WorldFeedKind.allCases, id: \.self) { kind in
-                        Text(kind.rawValue).tag(WorldFeedKind?.some(kind))
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 110)
-
-                TextField(L10n.t("Search"), text: Binding(
-                    get: { controller.filterQuery },
-                    set: { controller.filterQuery = $0 }
-                ))
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.small)
-
-                if controller.hasActiveFilters {
-                    Button(L10n.t("Clear filters")) {
-                        controller.clearFilters()
-                    }
+                HStack(spacing: 8) {
+                    TextField(L10n.t("Search"), text: Binding(
+                        get: { controller.filterQuery },
+                        set: { controller.filterQuery = $0 }
+                    ))
+                    .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
+
+                    if controller.hasActiveFilters {
+                        Button(L10n.t("Clear filters")) {
+                            controller.clearFilters()
+                        }
+                        .controlSize(.small)
+                    }
                 }
             }
 
@@ -260,7 +277,7 @@ public struct WorldFeedMainView: View {
                 Image(systemName: worldFeedIcon(for: message.kind))
                     .font(.caption)
                     .foregroundStyle(worldFeedColor(for: message.kind))
-                Text(message.agent)
+                Text(message.displayLabel)
                     .font(.caption.weight(.semibold))
                 if let title = message.title, !title.isEmpty {
                     Text("· " + title)

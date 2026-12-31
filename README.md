@@ -156,17 +156,18 @@ superagent human cancel --id <id>
 `superagent mcp` 还提供 MCP 工具 **`report_progress`**，用于 Agent 向人类单向汇报长任务进度：
 
 - **使用约定（已写入 MCP `instructions`）**：多步骤任务在每个**完整阶段/里程碑**结束时调用一次，任务完成时再发一条最终总结；不要在每次小工具调用或思考时刷屏。消息保持简短（做了什么 / 下一步），悬浮窗纯展示，人类不能在这里回复（需要交互请用 `ask_human`）。
-- **参数**：`message`（必填，≤500 字符）、`title`（可选阶段/任务标题）、`progress`（0–100，显示进度条与百分比）、`kind`（`info` 默认 / `progress` / `success` / `warning` / `error`）、`ttl_seconds`（3–120s，缺省用 App 设置，默认 20s）、`agent`（可选显示名覆盖，默认取 MCP `clientInfo.name`）。
-- 返回 JSON：`{"ok":true,"id":"…","agent":"…","kind":"…","expires_at":…}`；App 未运行时 CLI/MCP 会以后台方式拉起（静默）。
+- **参数**：`message`（必填，≤500 字符）、`title`（可选阶段/任务标题）、`session`（可选短会话/任务标签，≤32 字符，用于区分同一 Agent 的多个并发会话）、`progress`（0–100，显示进度条与百分比）、`kind`（`info` 默认 / `progress` / `success` / `warning` / `error`）、`ttl_seconds`（3–120s，缺省用 App 设置，默认 20s）、`agent`（可选显示名覆盖，默认取 MCP `clientInfo.name`）。
+- **多会话区分**：每条消息显示 `agent·session`（例如 `opencode·k9x`、`pi·task-login`），悬浮窗中按发送者标签使用稳定的游戏风格名字颜色（同一会话颜色一致、不同会话/Agent 用不同颜色）；未显式传 `session` 时 MCP 会自动附加当前 MCP 进程的 3 位短标签作为兜底；`superagent report` 在 Agent 的 shell 中调用时会沿父进程链识别所属 Agent，并用其进程生成会话标签，也可用 `--session` 手动指定。主窗口「世界对话」页新增「会话」筛选，可按 Agent / 会话 / 类型 / 关键字筛选。
+- 返回 JSON：`{"ok":true,"id":"…","agent":"…","session":"…","kind":"…","expires_at":…}`；App 未运行时 CLI/MCP 会以后台方式拉起（静默）。
 - **CLI**：
 
 ```bash
-superagent report "阶段 2 完成：MCP 工具已接入" --title "实现" --progress 60 --kind success --ttl 25
+superagent report "阶段 2 完成：MCP 工具已接入" --title "实现" --progress 60 --kind success --ttl 25 --session task-login
 superagent report "全部测试通过，准备提交" --kind success --progress 100
 ```
 
 - **悬浮窗**：固定在主屏左下角 Dock 旁的空白处，无边框、不激活、跨 Space 与全屏应用可见、鼠标完全穿透，不显示 Dock 图标；每行是无边框、直角的深色高透明条上的紧凑文本（状态色点 + Agent 名 + 单行消息 + 可选百分比），新消息在底部、旧消息向上推，无消息时自动隐藏。
-- **历史与筛选**：主窗口「世界对话」页可按 Agent、类型、关键字筛选历史（最多 100 条，持久化到 `world-feed.json`），支持清空；设置 → 世界对话可开关悬浮窗、设置默认停留时长（3–120s）与同屏最多条数（1–6）。
+- **历史与筛选**：主窗口「世界对话」页可按 Agent、会话（`agent·session`）、类型、关键字筛选历史（最多 100 条，持久化到 `world-feed.json`），支持清空；设置 → 世界对话可开关悬浮窗、设置默认停留时长（3–120s）与同屏最多条数（1–6）。
 
 ### 截图 / OCR / 图片缩放（独立工具）
 
@@ -242,7 +243,7 @@ superagent human ask --message <text> [--title <text>] [--steps "a;b"]
                        [--x <pt> --y <pt> [--width <pt> --height <pt>]] [--timeout <seconds>]
 superagent human status --id <id> | cancel --id <id>
 superagent report <message> [--title <text>] [--progress 0-100]
-                            [--kind info|progress|success|warning|error] [--ttl <3-120>] [--agent <name>]
+                            [--kind info|progress|success|warning|error] [--ttl <3-120>] [--agent <name>] [--session <label>]
                                          # 推送一条进度播报到左下角世界对话悬浮窗
 superagent capture <action> [options]   # Screen Capture: windows/screen_info/screenshots
 superagent ocr <action> [options]       # Vision OCR: screen/window/region

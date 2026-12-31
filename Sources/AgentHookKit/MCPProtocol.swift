@@ -24,6 +24,10 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
     private let capture: CaptureHandler
     private let ocr: OCRHandler
     private let report: ReportHandler
+    /// Fallback session label for this MCP server process so parallel agent
+    /// sessions/processes remain distinguishable even without an explicit
+    /// `session` argument.
+    private let fallbackSessionTag: String
     /// `tools/call` may run concurrently on separate tasks, so session state is
     /// guarded by a lock.
     private let stateLock = NSLock()
@@ -55,6 +59,7 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
         self.capture = capture
         self.ocr = ocr
         self.report = report
+        self.fallbackSessionTag = WorldFeedSessionTag.tag(forPID: ProcessInfo.processInfo.processIdentifier)
     }
 
     public static let toolName = "ask_human"
@@ -63,7 +68,8 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
     public static let reportProgressDescription = """
     Post a short progress update to the Super Agent bottom-left "world feed" overlay next to the Dock (display-only compact text; the human cannot reply here). \
     Use it once at the end of each complete stage or milestone of a multi-step task, plus a final summary when the task is done. \
-    Keep each message concise (what was done / what is next) and do not call it for every small tool step or while merely thinking.
+    Keep each message concise (what was done / what is next) and do not call it for every small tool step or while merely thinking. \
+    If several sessions/tasks may run concurrently, pass a short stable `session` label (e.g. the task or branch name) so the human can tell them apart.
     """
 
     public static var reportProgressInputSchema: [String: Any] {
@@ -94,6 +100,10 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
                 "agent": [
                     "type": "string",
                     "description": "Optional displayed agent name override.",
+                ],
+                "session": [
+                    "type": "string",
+                    "description": "Optional short, stable session/task label (≤32 chars) to distinguish concurrent sessions of the same agent.",
                 ],
             ],
             "required": ["message"],
@@ -190,7 +200,7 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
                     "name": CLIPaths.mcpServerName,
                     "version": AppInfo.version,
                 ],
-                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen. For multi-step tasks, call report_progress once at the end of each complete stage or milestone (and a final summary when done) so the human can follow your progress in the bottom-left world-feed overlay; keep updates concise and do not report every tiny step. Screen tools: call permissions before using capture_*/ocr_* tools and check screen_recording. If screen_recording=false (or any capture/OCR call reports permission_unavailable), the capture/OCR tools are temporarily unavailable: do not call or retry them until the user grants Screen Recording and a later permissions call returns screen_recording=true; list_windows, screen_info, ask_human and image_resize still work. Otherwise start with list_windows / screen_info; read screen text with ocr_window / ocr_screen / ocr_region first (plain text, capped at max_chars; boxes=true only when coordinates are needed); use capture_* (default tier m JPEG, pixel_to_point for coordinates) only for visual layout/icons or verification; pass inline=true to also receive the captured image as an inline content block. find_text searches OCR lines for a label and returns only matching lines with boxes. pick_region lets the human drag-select a reusable region. capture_sequence captures the same region repeatedly and returns one comparison sheet; compare_images locally combines existing images into a grid or diff heatmap sheet (first image is the baseline). image_resize scales/transcodes local images (default tier m JPEG). This server does not control mouse/keyboard or browsers; for those use external open-source tools (see docs/open-source-tools.md).",
+                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen. For multi-step tasks, call report_progress once at the end of each complete stage or milestone (and a final summary when done) so the human can follow your progress in the bottom-left world-feed overlay; keep updates concise and do not report every tiny step. If several sessions/tasks may run concurrently, pass a short stable `session` label (e.g. task or branch name) to report_progress so the human can tell them apart. Screen tools: call permissions before using capture_*/ocr_* tools and check screen_recording. If screen_recording=false (or any capture/OCR call reports permission_unavailable), the capture/OCR tools are temporarily unavailable: do not call or retry them until the user grants Screen Recording and a later permissions call returns screen_recording=true; list_windows, screen_info, ask_human and image_resize still work. Otherwise start with list_windows / screen_info; read screen text with ocr_window / ocr_screen / ocr_region first (plain text, capped at max_chars; boxes=true only when coordinates are needed); use capture_* (default tier m JPEG, pixel_to_point for coordinates) only for visual layout/icons or verification; pass inline=true to also receive the captured image as an inline content block. find_text searches OCR lines for a label and returns only matching lines with boxes. pick_region lets the human drag-select a reusable region. capture_sequence captures the same region repeatedly and returns one comparison sheet; compare_images locally combines existing images into a grid or diff heatmap sheet (first image is the baseline). image_resize scales/transcodes local images (default tier m JPEG). This server does not control mouse/keyboard or browsers; for those use external open-source tools (see docs/open-source-tools.md).",
             ]
             return encodeResult(id: id, result: result)
 
@@ -430,6 +440,7 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
         do {
             let title = try MCPArgumentParsing.optionalString(args, "title")
             let agentArg = try MCPArgumentParsing.optionalString(args, "agent")
+            let sessionArg = try MCPArgumentParsing.optionalString(args, "session")
             let progress = try MCPArgumentParsing.optionalDouble(args, "progress")
             let ttl = try MCPArgumentParsing.optionalDouble(args, "ttl_seconds")
             let kindArg = try MCPArgumentParsing.optionalString(args, "kind")
@@ -452,10 +463,13 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
                !(WorldFeedDefaults.minimumTTL...WorldFeedDefaults.maximumTTL).contains(ttl) {
                 return encodeToolResult(id: id, text: "Error: 'ttl_seconds' must be between 3 and 120.", isError: true)
             }
+            let trimmedSession = sessionArg?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let session = (trimmedSession?.isEmpty == false) ? trimmedSession : fallbackSessionTag
             guard let request = WorldFeedPostRequest(
                 message: rawMessage,
                 title: title,
                 agent: currentClientName() ?? agentArg ?? "mcp",
+                session: session,
                 progress: progress,
                 kind: kind,
                 ttlSeconds: ttl
@@ -468,6 +482,7 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
                     "ok": true,
                     "id": posted.id,
                     "agent": posted.agent,
+                    "session": posted.session ?? "",
                     "kind": posted.kind.rawValue,
                     "expires_at": posted.expiresAt,
                 ]

@@ -29,6 +29,8 @@ public final class WorldFeedController {
 
     // Main-window filtering state.
     public var filterAgent: String?
+    /// Filters by exact sender label (`agent·session` or `agent`).
+    public var filterSessionKey: String?
     public var filterKind: WorldFeedKind?
     public var filterQuery: String = ""
 
@@ -97,6 +99,7 @@ public final class WorldFeedController {
         let message = WorldFeedMessage(
             id: UUID().uuidString.lowercased(),
             agent: request.agent ?? "agent",
+            session: request.session,
             title: request.title,
             message: request.message,
             progress: request.progress,
@@ -154,6 +157,7 @@ public final class WorldFeedController {
 
     public func clearFilters() {
         filterAgent = nil
+        filterSessionKey = nil
         filterKind = nil
         filterQuery = ""
     }
@@ -162,13 +166,19 @@ public final class WorldFeedController {
         Array(Set(messages.map(\.agent))).sorted()
     }
 
+    /// Distinct sender labels (`agent·session` / `agent`) for session filtering.
+    public var availableSessionKeys: [String] {
+        Array(Set(messages.map(\.displayLabel))).sorted()
+    }
+
     public var filteredMessages: [WorldFeedMessage] {
         let query = filterQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         return messages.filter { message in
             if let filterAgent, message.agent != filterAgent { return false }
+            if let filterSessionKey, message.displayLabel != filterSessionKey { return false }
             if let filterKind, message.kind != filterKind { return false }
             if !query.isEmpty {
-                let haystack = [message.agent, message.title ?? "", message.message].joined(separator: "\n")
+                let haystack = [message.agent, message.session ?? "", message.title ?? "", message.message].joined(separator: "\n")
                 if !haystack.localizedCaseInsensitiveContains(query) { return false }
             }
             return true
@@ -177,6 +187,7 @@ public final class WorldFeedController {
 
     public var hasActiveFilters: Bool {
         filterAgent != nil
+            || filterSessionKey != nil
             || filterKind != nil
             || !filterQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }

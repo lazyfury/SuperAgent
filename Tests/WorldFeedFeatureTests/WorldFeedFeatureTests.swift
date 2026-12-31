@@ -47,6 +47,7 @@ struct WorldFeedControllerTests {
             message: "  Stage 1 complete  ",
             title: "  Build  ",
             agent: "pi",
+            session: "  task-a  ",
             progress: 150,
             kind: .progress
         ))
@@ -54,6 +55,8 @@ struct WorldFeedControllerTests {
         #expect(firstMessage.message == "Stage 1 complete")
         #expect(firstMessage.title == "Build")
         #expect(firstMessage.agent == "pi")
+        #expect(firstMessage.session == "task-a")
+        #expect(firstMessage.displayLabel == "pi·task-a")
         #expect(firstMessage.progress == 100)
         #expect(firstMessage.kind == .progress)
         #expect(firstMessage.createdAt == clock.now.timeIntervalSince1970)
@@ -116,10 +119,11 @@ struct WorldFeedControllerTests {
     @Test func filtersByAgentKindAndQuery() {
         let (controller, _, _, _, suite) = makeWorldFeedStack()
         defer { UserDefaults().removePersistentDomain(forName: suite) }
-        _ = controller.submit(WorldFeedPostRequest(message: "Build finished", title: "Build", agent: "pi", kind: .success))
-        _ = controller.submit(WorldFeedPostRequest(message: "Tests failed: 2 errors", agent: "codex", kind: .error))
-        _ = controller.submit(WorldFeedPostRequest(message: "Deploying preview", agent: "pi", kind: .progress))
+        _ = controller.submit(WorldFeedPostRequest(message: "Build finished", title: "Build", agent: "pi", session: "s1", kind: .success))
+        _ = controller.submit(WorldFeedPostRequest(message: "Tests failed: 2 errors", agent: "codex", session: "s2", kind: .error))
+        _ = controller.submit(WorldFeedPostRequest(message: "Deploying preview", agent: "pi", session: "s3", kind: .progress))
         #expect(controller.availableAgents == ["codex", "pi"])
+        #expect(controller.availableSessionKeys == ["codex·s2", "pi·s1", "pi·s3"])
         #expect(controller.filteredMessages.count == 3)
         #expect(!controller.hasActiveFilters)
 
@@ -127,6 +131,11 @@ struct WorldFeedControllerTests {
         #expect(controller.filteredMessages.map(\.message) == ["Deploying preview", "Build finished"])
         #expect(controller.hasActiveFilters)
 
+        // Filter by a single concurrent session label.
+        controller.filterSessionKey = "pi·s1"
+        #expect(controller.filteredMessages.map(\.message) == ["Build finished"])
+
+        controller.filterSessionKey = nil
         controller.filterKind = .success
         #expect(controller.filteredMessages.map(\.message) == ["Build finished"])
 
@@ -135,11 +144,19 @@ struct WorldFeedControllerTests {
         controller.filterQuery = "FAILED"
         #expect(controller.filteredMessages.map(\.agent) == ["codex"])
 
+        controller.filterQuery = "s3"
+        #expect(controller.filteredMessages.map(\.message) == ["Deploying preview"])
+
         controller.filterQuery = "  build  "
         #expect(controller.filteredMessages.map(\.message) == ["Build finished"])
 
+        controller.filterSessionKey = "pi·s3"
+        controller.filterQuery = ""
+        #expect(controller.filteredMessages.map(\.message) == ["Deploying preview"])
+
         controller.clearFilters()
         #expect(controller.filteredMessages.count == 3)
+        #expect(controller.filterSessionKey == nil)
         #expect(!controller.hasActiveFilters)
     }
 
@@ -180,6 +197,17 @@ struct WorldFeedControllerTests {
 
         let afterClear = WorldFeedController(settings: nil, storeURL: storeURL)
         #expect(afterClear.messages.isEmpty)
+    }
+}
+
+struct WorldFeedSessionTagTests {
+    @Test func tagIsShortDeterministicAndDistinct() {
+        let a = WorldFeedSessionTag.tag(forPID: 12345)
+        #expect(a == WorldFeedSessionTag.tag(forPID: 12345))
+        #expect(a.count == 3)
+        #expect(WorldFeedSessionTag.tag(forPID: 12346) != a)
+        #expect(WorldFeedSessionTag.tag(forPID: 0) == "000")
+        #expect(WorldFeedSessionTag.tag(forPID: 1) == "001")
     }
 }
 

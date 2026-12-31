@@ -425,10 +425,24 @@ enum CLI {
             printReportUsage()
             return 2
         }
+        // When run from inside an agent's shell tool, inherit that agent's
+        // identity and a short per-session tag derived from the agent process.
+        let ancestorPID = ProcessProbe.findAncestor(
+            matching: ["codex", "pi", "opencode", "claude"],
+            startingAt: getppid()
+        )
+        let detectedAgent = ancestorPID
+            .flatMap { ProcessProbe.name(of: $0) }
+            .map { AgentEventRules.normalizeAgent($0) }
+        let trimmedSession = flags["session"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let session: String? = (trimmedSession?.isEmpty == false)
+            ? trimmedSession
+            : ancestorPID.map { WorldFeedSessionTag.tag(forPID: $0) }
         var request = WorldFeedPostRequest(
             message: message,
             title: flags["title"],
-            agent: flags["agent"] ?? "cli"
+            agent: flags["agent"] ?? detectedAgent ?? "cli",
+            session: session
         )
         if let raw = flags["progress"], !raw.isEmpty {
             guard let value = Double(raw), value.isFinite, (0...100).contains(value) else {
@@ -459,6 +473,7 @@ enum CLI {
                 "ok": true,
                 "id": message.id,
                 "agent": message.agent,
+                "session": message.session ?? "",
                 "kind": message.kind.rawValue,
                 "expires_at": message.expiresAt,
             ]
@@ -479,7 +494,7 @@ enum CLI {
         USAGE
           superagent report <message> [--title <text>] [--progress 0-100]
                                      [--kind info|progress|success|warning|error]
-                                     [--ttl <seconds 3-120>] [--agent <name>]
+                                     [--ttl <seconds 3-120>] [--agent <name>] [--session <label>]
           superagent report --message <text> [options]
 
         Posts a progress update to the Super Agent bottom-left World Feed
@@ -1361,7 +1376,7 @@ enum CLI {
           superagent menubar show|hide|status  show/hide the menu bar icon (or print its state)
           superagent screen-tools status|pause|resume  pause/resume agent capture & OCR
           superagent audit path|tail [--limit N]       audit log of capture/OCR/human-help actions
-          superagent report <message> [--title <text>] [--progress 0-100] [--kind info|progress|success|warning|error] [--ttl <s>]
+          superagent report <message> [--title <text>] [--progress 0-100] [--kind info|progress|success|warning|error] [--ttl <s>] [--session <label>]
                                                        post a progress update to the bottom-left World Feed overlay
           superagent human ask --message <text> [--title <text>] [--steps "a;b"]
                                 [--x <pt> --y <pt> [--width <pt> --height <pt>]]
