@@ -31,19 +31,24 @@ public struct AgentHookStatus: Equatable, Sendable {
     public var state: State
     public var detail: String?
     public var needsAttention: Bool
+    /// True when an existing managed integration points at an outdated CLI
+    /// path/layout and can be safely updated in place (auto-repair on launch).
+    public var needsRepair: Bool
 
     public init(
         agent: String,
         displayName: String,
         state: State,
         detail: String? = nil,
-        needsAttention: Bool = false
+        needsAttention: Bool = false,
+        needsRepair: Bool = false
     ) {
         self.agent = agent
         self.displayName = displayName
         self.state = state
         self.detail = detail
         self.needsAttention = needsAttention
+        self.needsRepair = needsRepair
     }
 }
 

@@ -119,6 +119,10 @@ final class AppEnvironment {
 
     func start() {
         integration.start()
+        // Moving SuperAgent.app (e.g. ~/Applications → /Applications) leaves
+        // absolute CLI paths in managed hook/MCP files stale. Repair them
+        // before tools refresh their integration status.
+        agentsController.repairStaleIntegrations()
         for tool in registry.tools {
             tool.start()
         }

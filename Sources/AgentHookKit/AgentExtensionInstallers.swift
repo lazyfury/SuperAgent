@@ -34,13 +34,22 @@ public struct PiExtensionInstaller: HookInstaller {
         }
         let url = extensionURL(home: home)
         if let content = try? String(contentsOf: url, encoding: .utf8),
-           content.contains(Self.marker),
-           content.contains(cliPath) {
+           content.contains(Self.marker) {
+            if content.contains(cliPath) {
+                return AgentHookStatus(
+                    agent: agent,
+                    displayName: displayName,
+                    state: .installed,
+                    detail: L10n.t("Reload pi (/reload) or restart it to activate.")
+                )
+            }
             return AgentHookStatus(
                 agent: agent,
                 displayName: displayName,
-                state: .installed,
-                detail: L10n.t("Reload pi (/reload) or restart it to activate.")
+                state: .notInstalled,
+                detail: L10n.t("Hooks point to another Super Agent location. Reinstall to update the command path."),
+                needsAttention: true,
+                needsRepair: true
             )
         }
         return AgentHookStatus(agent: agent, displayName: displayName, state: .notInstalled)
@@ -203,13 +212,22 @@ public struct OpenCodePluginInstaller: HookInstaller {
         }
         let url = pluginURL(home: home)
         if let content = try? String(contentsOf: url, encoding: .utf8),
-           content.contains(Self.marker),
-           content.contains(cliPath) {
+           content.contains(Self.marker) {
+            if content.contains(cliPath) {
+                return AgentHookStatus(
+                    agent: agent,
+                    displayName: displayName,
+                    state: .installed,
+                    detail: L10n.t("Reload OpenCode (opencode reload) or restart it to activate.")
+                )
+            }
             return AgentHookStatus(
                 agent: agent,
                 displayName: displayName,
-                state: .installed,
-                detail: L10n.t("Reload OpenCode (opencode reload) or restart it to activate.")
+                state: .notInstalled,
+                detail: L10n.t("Hooks point to another Super Agent location. Reinstall to update the command path."),
+                needsAttention: true,
+                needsRepair: true
             )
         }
         return AgentHookStatus(agent: agent, displayName: displayName, state: .notInstalled)

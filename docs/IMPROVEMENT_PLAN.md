@@ -58,10 +58,22 @@
 - [x] `capture_*` 支持 `inline=true`：MCP 结果附带内联图片内容块（base64），便于多模态宿主直接查看
 - [x] 文档与 README 更新（新命令、隐私开关、审计日志、find_text/inline）
 
+## 阶段 4：Agent Integrations 2.0
+
+- [x] MCP 自动安装扩展到 OpenCode v2 / Codex CLI / Claude Code（保留 pi）
+- [x] OpenCode v2 `mcp.servers.<name>` 格式（`type: local`、`command: [cli, "mcp"]`、`timeout.execution`），支持读取 JSONC，自动迁移/清理 V1 条目
+- [x] Codex `config.toml` 的 `[mcp_servers.superagent]` 合并/替换/卸载，保留其他配置与注释
+- [x] Claude Code `~/.claude.json` 的 `mcpServers.superagent` 合并/卸载，保留其余键
+- [x] 「Agent 集成」主窗口增加 MCP 分区（逐项安装/重装/卸载/修复 + 全部安装），Popover 显示 MCP 状态摘要
+- [x] 路径自愈：`AgentHookStatus.needsRepair` + App 启动时自动修复过期 hook / MCP 路径
+- [ ] 更多 Agent 适配器（Gemini CLI、Qwen Code、Cursor、Cline、Amp 等）
+- [ ] Agent 版本 / hook schema 兼容性检测，升级后提示重装
+- [ ] OpenCode `.jsonc` 保留注释的增量编辑（当前重写为标准 JSON，配置语义不变但注释会丢失）
+
 ## 后续路线（未在本次范围）
 
 - Human Help 2.0：结构化回复（选项/表单）、待处理系统通知与提示音、调用方真实进程身份（peer pid）
-- Agent Integrations 2.0：OpenCode / Codex / Claude Code 的一键 MCP 安装、路径自愈、更多 Agent 适配器
+- 更多 Agent 适配器与版本/兼容性检测（见阶段 4 未完成项）
 - Keep Awake 2.0：时间计划、按进程触发、`superagent awake -- <cmd>`、电池模式自动降级、使用统计
 - 新工具：`notify_user`、剪贴板、系统状态、Agent 活动时间线、首启引导向导
 - 分发：Developer ID 签名 + 公证 + DMG/Sparkle 更新、英文 README、CHANGELOG

@@ -1010,7 +1010,7 @@ enum CLI {
         } else if let agent = flags["agent"], let installer = registry.installer(for: agent) {
             targets = [installer]
         } else {
-            FileHandle.standardError.write(Data("Specify --agent pi or --all.\n".utf8))
+            FileHandle.standardError.write(Data("Specify --agent <name> or --all.\n".utf8))
             return 2
         }
         var failures = 0
@@ -1024,7 +1024,7 @@ enum CLI {
                 if sub == "install" {
                     try installer.install(cliPath: cliPath, home: home)
                     print("\(installer.agent): installed")
-                    print("  Reload the agent (for pi: /reload or restart) to load the ask_human tool.")
+                    print("  Reload or restart \(installer.displayName) to load the Super Agent MCP tools.")
                 } else {
                     try installer.uninstall(home: home)
                     print("\(installer.agent): uninstalled")
@@ -1042,12 +1042,11 @@ enum CLI {
         USAGE
           superagent mcp                          run the ask_human MCP server on stdio
           superagent mcp status [--json]          show registered MCP configs
-          superagent mcp install   --agent pi | --all
-          superagent mcp uninstall --agent pi | --all
+          superagent mcp install   --agent <codex|pi|opencode|claude-code> | --all
+          superagent mcp uninstall --agent <codex|pi|opencode|claude-code> | --all
 
-        `install` writes the superagent stdio MCP server into pi's
-        ~/.pi/agent/mcp.json (exposure: direct, timeout: 1800). Other agents:
-        add {"command":"<path>/superagent","args":["mcp"]} to their MCP config.
+        `install` writes the superagent stdio MCP server into each detected
+        agent's user config (pi, OpenCode v2, Codex CLI config.toml, Claude Code).
         """)
     }
 
@@ -1161,7 +1160,7 @@ enum CLI {
                                               OCR and return only matching lines with boxes
           superagent image resize <input> [--tier ...] [--max-edge px] [--format jpeg|png] [--quality q] [--out path]
           superagent mcp                       run the MCP server on stdio (ask_human + screen/OCR/image tools)
-          superagent mcp status|install|uninstall [--agent pi|--all] [--json]
+          superagent mcp status|install|uninstall [--agent <name>|--all] [--json]
           superagent doctor
           superagent version
 

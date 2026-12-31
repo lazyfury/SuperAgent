@@ -181,3 +181,17 @@
 "%d items" = "%d 项";
 "%d chars" = "%d 个字符";
 "%d chars (truncated)" = "%d 个字符（已截断）";
+"MCP servers" = "MCP 服务";
+"Install all" = "全部安装";
+"Repair" = "修复";
+"Needs repair" = "需要修复";
+"Needs attention" = "需要处理";
+"Expose ask_human, screen capture, OCR, find_text and image_resize to agents through `superagent mcp`." = "通过 `superagent mcp` 向 Agent 提供 ask_human、截图、OCR、find_text 与 image_resize。";
+"MCP entries point to the bundled CLI. If the app is moved, stale integration paths are repaired automatically on launch." = "MCP 配置指向内置 CLI；App 移动后，过期的集成路径会在启动时自动修复。";
+"Updated stale integration paths: %@" = "已自动修复过期集成路径：%@";
+"%@ MCP config installed." = "已安装 %@ 的 MCP 配置。";
+"%@ MCP config removed." = "已移除 %@ 的 MCP 配置。";
+"%d hook integrations installed." = "已安装 %d 个 Hook 集成。";
+"MCP installed for %d agents." = "已为 %d 个 Agent 安装 MCP。";
+"Restart Claude Code to load the MCP server." = "重启 Claude Code 以加载 MCP 服务。";
+"Restart Codex to load the MCP server." = "重启 Codex 以加载 MCP 服务。";

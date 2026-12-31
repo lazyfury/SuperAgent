@@ -19,7 +19,7 @@
 - **当前内置工具**：
   - `keep-awake`（Keep Awake）：状态卡/模式/时长/倒计时、电量保护、通知、AI Agent 自动保持（租约列表）；消费 `--tool keep-awake` 的 hook 事件。
   - `human`（Human Help）：接收 `op: human`（agent 通过 MCP `ask_human` 或 CLI `superagent human ask` 请求），在目标屏幕位置显示引导悬浮卡片与高亮圈，等待人类点击「完成/取消」，并把结果（含可选备注）返回给 Agent；主窗口显示当前请求与历史。
-  - `agents`（Agent Integrations）：检测本机 Codex CLI / pi / OpenCode / Claude Code，安装/卸载/重装 hooks，展示 Hook 通道（socket/CLI 路径、监听状态）。
+  - `agents`（Agent Integrations）：检测本机 Codex CLI / pi / OpenCode / Claude Code，安装/卸载/重装 hooks 与 MCP 配置（`superagent mcp`），App 启动时自动修复指向旧位置的集成路径，展示 Hook 通道（socket/CLI 路径、监听状态）。
   - `screen-capture`（Screen Capture）：`permissions` / `list_windows` / `screen_info`、ScreenCaptureKit 截图（`capture_screen` / `capture_window` / `capture_region`，默认长边 1280px JPEG q0.8，可指定 `full/l/m/s/xs` 档位或 `max_edge`）；消费 `op: "capture"` 的 IPC 请求。
   - `ocr`（OCR）：系统 Vision OCR（`ocr_screen` / `ocr_window` / `ocr_region`），默认只返回纯文本、按需 `boxes=true` 返回屏幕点坐标框，不保存图片；消费 `op: "ocr"` 的 IPC 请求。
 - **Hook 路由**：`IntegrationKit` 只管 socket；`IPCRequest.tool` 指定目标工具，`AgentIntegrationService.registerHandler(toolID:handler:)` 把 `event` / `human` 请求分发给实现 `AgentHookHandling` 的工具（未指定 tool 的旧事件默认走 `keep-awake`，`op == human` 默认走 `human`）。
@@ -34,7 +34,7 @@
 - **设置窗口**：侧边栏布局 — 通用（登录启动、开机时静默启动、运行工具时静默启动、隐藏菜单栏图标）/ 保持唤醒 / Agent 集成 / 关于
 - **Keep Awake**：屏幕常亮 / 仅后台运行两种模式；无限 / 15m / 30m / 1h / 2h / 自定义时长；倒计时显示在菜单栏；电量保护（默认 20%，接电/回血自动恢复）；自动停止通知
 - **Human Help（人工协助 · MCP）**：AI Agent 在需要人点击测试/确认时调用 MCP 工具 `ask_human`（或 CLI `superagent human ask`），传入具体指令、可选步骤列表和屏幕坐标；App 在目标位置旁弹出不抢焦点的悬浮引导卡片（标题、来自哪个 Agent、指令、编号步骤、可选备注输入框、完成/取消按钮），同时在目标点/区域画出脉冲高亮圈；等待人类确认后把 `completed / cancelled / timedOut` 与备注返回给 Agent；多个请求排队，主窗口可查看当前请求与历史
-- **Agent 集成**：Codex CLI / pi / OpenCode v2 已真机验证（Claude Code 适配器已写、本机未安装）；AI Agent 工作时自动保持唤醒，结束/崩溃/等待输入自动释放
+- **Agent 集成**：Codex CLI / pi / OpenCode v2 已真机验证（Claude Code 适配器已写、本机未安装）；AI Agent 工作时自动保持唤醒，结束/崩溃/等待输入自动释放。hooks 与 MCP 配置均可在「Agent 集成」中一键安装到全部已检测 Agent；移动 App 后启动时会自动修复过期的 CLI 路径
 - **Screen Capture（截图）**：Agent 可通过 MCP / CLI 列出窗口（id/标题/坐标/层级）、显示器信息（坐标、缩放、光标、前台应用）；按窗口 id 截图（被遮挡也可截、最小化窗口会提示先恢复）、按屏幕点区域截图或整屏截图——默认 **JPEG q0.8 + tier `m`（长边 1280px）**，可选 `full`(原图)/`l`(1600)/`s`(1024)/`xs`(800) 或 `max_edge`，结果带 `pixel_to_point` 供图片像素坐标换算屏幕点；内核会缓存 1s 内的 `SCShareableContent` 减少枚举开销；截图存到 `~/Library/Application Support/SuperAgent/captures/`（`.jpg`/`.png`，自动清理 24h 前文件、最多保留 500 张）
 - **OCR（文字识别）**：`ocr_screen` / `ocr_window` / `ocr_region` 使用 macOS Vision（`zh-Hans` + `en-US`），默认只返回纯文本、不写图片，按 `max_chars` 截断（默认 6000，可调 200–50000）；`boxes=true` 才附带屏幕点行坐标框；默认过滤低置信度噪声；应用进程内热身后 `accurate` 约 1s、`fast` 约 0.25s
 - **独立图片缩放**：MCP `image_resize` / CLI `superagent image resize`（不依赖 App/IPC），默认 tier `m` + JPEG q0.8，支持 `tier`/`max_edge`/`format jpeg|png`/`quality`/`out`
@@ -121,19 +121,22 @@ AI Agent 需要人帮忙点击、验证或测试界面时使用 MCP 工具 **`as
 - `x` / `y`（可选 `width` / `height`）是**主显示器、左上角原点、单位屏幕点**的坐标；Retina 截图像素坐标请除以 2。只传 `x`/`y` 显示点高亮圈，同时传宽高则高亮目标区域。不传坐标时卡片居中显示。
 - Super Agent 在目标旁边显示悬浮引导卡片 + 目标高亮圈；人类可填写可选备注后点「完成」或「取消」。返回 JSON：`{"status":"completed|cancelled|timedOut","request_id":"…","human_note":"…"}`。默认超时 15 分钟（`timeout_seconds` 范围 3–7200）。
 - 多个请求会排队；App 未运行时 CLI/ MCP server 会以 `--background` 拉起 App。主窗口的「人工协助」工具展示当前请求与最近历史。
-- **为 pi 安装**（写入 `~/.pi/agent/mcp.json`，`exposure: direct`、`timeout: 1800`）：
+- **一键安装到已检测的 Agent**（也可在「Agent 集成」主窗口逐项安装/卸载/修复）：
 
 ```bash
 CLI="$(pwd)/dist/SuperAgent.app/Contents/MacOS/superagent"
-"$CLI" mcp install --agent pi   # 然后在 pi 里 /reload 或重启
+"$CLI" mcp install --all        # 写入所有已检测 Agent 的用户级 MCP 配置
 "$CLI" mcp status               # 查看配置状态（--json 供脚本使用）
-"$CLI" mcp uninstall --agent pi
+"$CLI" mcp install --agent pi   # 或指定 codex / pi / opencode / claude-code
+"$CLI" mcp uninstall --all
 ```
 
-- 其他 Agent 可手动注册 stdio MCP server `superagent mcp`：
-  - **Claude Code**：`claude mcp add --scope user superagent /path/to/superagent mcp`，或 `~/.claude.json` 的 `mcpServers` 加 `{"type":"stdio","command":"…/superagent","args":["mcp"]}`。
-  - **Codex CLI**：`~/.codex/config.toml` 加 `[mcp_servers.superagent]`，`command = "…/superagent"`、`args = ["mcp"]`。
-  - **OpenCode**：`opencode.json` 的 `mcp` 加 `"superagent": {"type":"local","command":["…/superagent","mcp"],"enabled":true}`。
+  各 Agent 写入位置与格式（合并已有配置，不覆盖其他 MCP server）：
+  - **pi**：`~/.pi/agent/mcp.json` 的 `mcpServers.superagent`（`exposure: direct`、`timeout: 1800`）
+  - **OpenCode v2**：`~/.config/opencode/opencode.json`（存在 `.jsonc` 时写 `.jsonc`）的 `mcp.servers.superagent`，`type: "local"`、`command: ["…/superagent","mcp"]`，并设置 `timeout.execution = 1800000` 以允许 `ask_human` 长时间等待；会移除旧版直接放在 `mcp.superagent` 的 V1 条目
+  - **Codex CLI**：`~/.codex/config.toml` 的 `[mcp_servers.superagent]`，`command`、`args = ["mcp"]`、`startup_timeout_sec = 30`、`tool_timeout_sec = 1800`（覆盖该表，保留其他配置）
+  - **Claude Code**：`~/.claude.json` 的 `mcpServers.superagent`，`{"type":"stdio","command":"…/superagent","args":["mcp"]}`（新建文件权限 0600，合并保留其余键）
+  - 安装后按提示重载/重启对应 Agent。若 `SuperAgent.app` 被移动，App 启动时会自动重写带标记且路径过期的 hooks/MCP 配置。
 - 也可以直接用 CLI 请求（阻塞直到人类回应，stdout 输出 JSON）：
 
 ```bash
@@ -215,8 +218,8 @@ superagent audit path|tail [--limit N]  # View the capture/OCR/human-help audit 
 superagent image resize <input> [--tier ...] [--max-edge px] [--format jpeg|png] [--quality q] [--out path]
 superagent mcp                           # 运行 MCP stdio server（ask_human + 截图/OCR/find_text/图片缩放）
 superagent mcp status [--json]
-superagent mcp install   --agent pi | --all
-superagent mcp uninstall --agent pi | --all
+superagent mcp install   --agent <codex|pi|opencode|claude-code> | --all
+superagent mcp uninstall --agent <codex|pi|opencode|claude-code> | --all
 superagent doctor
 superagent version
 ```

@@ -46,7 +46,9 @@ public struct CodexHooksInstaller: HookInstaller {
                 agent: agent,
                 displayName: displayName,
                 state: .notInstalled,
-                detail: L10n.t("Hooks point to another Super Agent location. Reinstall to update the command path.")
+                detail: L10n.t("Hooks point to another Super Agent location. Reinstall to update the command path."),
+                needsAttention: true,
+                needsRepair: true
             )
         }
         return AgentHookStatus(agent: agent, displayName: displayName, state: .notInstalled)
@@ -112,7 +114,9 @@ public struct ClaudeHooksInstaller: HookInstaller {
                 agent: agent,
                 displayName: displayName,
                 state: .notInstalled,
-                detail: L10n.t("Hooks point to another Super Agent location. Reinstall to update the command path.")
+                detail: L10n.t("Hooks point to another Super Agent location. Reinstall to update the command path."),
+                needsAttention: true,
+                needsRepair: true
             )
         }
         return AgentHookStatus(agent: agent, displayName: displayName, state: .notInstalled)
