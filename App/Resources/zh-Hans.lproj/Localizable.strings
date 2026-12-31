@@ -197,3 +197,7 @@
 "Restart Codex to load the MCP server." = "重启 Codex 以加载 MCP 服务。";
 "Requested by %@ (pid %d)" = "来自 %@（pid %d）";
 "Requested by %@ (%@, pid %d)" = "来自 %@（进程 %@，pid %d）";
+"Select region…" = "划选区域…";
+"Last region" = "上次区域";
+"MCP tools: permissions, list_windows, screen_info, capture_screen, capture_window, capture_region, pick_region, capture_sequence. Captures default to tier m (1280px long edge) JPEG q0.8 and return pixel_to_point; capture_sequence repeats one region and builds a diff/grid comparison sheet. CLI: `superagent capture screen|window|region|pick|sequence|list_windows|screen_info`." = "MCP 工具：permissions、list_windows、screen_info、capture_screen、capture_window、capture_region、pick_region、capture_sequence。截图默认 m 档（长边 1280px）JPEG q0.8，并返回 pixel_to_point；capture_sequence 会在同一区域连续截图并生成 diff/grid 对比图。CLI：`superagent capture screen|window|region|pick|sequence|list_windows|screen_info`。";
+"Image tools are local: `image_resize` / `compare_images` MCP tools or `superagent image resize|compare` (no app required)." = "图片工具为纯本地操作：MCP `image_resize` / `compare_images` 或 CLI `superagent image resize|compare`（无需运行 App）。";

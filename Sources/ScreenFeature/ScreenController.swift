@@ -47,10 +47,14 @@ public final class ScreenToolController {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let audit: any AuditLogging
     @ObservationIgnored private let agentToolsEnabled: @MainActor () -> Bool
+    @ObservationIgnored private let defaults: UserDefaults
     public let kind: Kind
 
     public private(set) var permissions: ScreenPermissionStatus
     public private(set) var history: [ScreenCallRecord] = []
+    /// Last region captured/OCR'd/picked by the human; used for one-click
+    /// repeated captures of the same UI area.
+    public private(set) var lastRegion: ScreenRegion?
     public var maxHistory: Int = 30
 
     public init(
@@ -58,14 +62,17 @@ public final class ScreenToolController {
         driver: any ScreenControlling,
         now: @escaping () -> Date = Date.init,
         audit: any AuditLogging = NoopAuditLog.shared,
-        agentToolsEnabled: @escaping @MainActor () -> Bool = { true }
+        agentToolsEnabled: @escaping @MainActor () -> Bool = { true },
+        defaults: UserDefaults = .standard
     ) {
         self.kind = kind
         self.driver = driver
         self.now = now
         self.audit = audit
         self.agentToolsEnabled = agentToolsEnabled
+        self.defaults = defaults
         self.permissions = driver.permissions()
+        self.lastRegion = ScreenRegionStore.load(from: defaults)
     }
 
     public var capturesDirectoryPath: String {
@@ -113,7 +120,11 @@ public final class ScreenToolController {
         }
 
         if let action = ScreenAction(rawValue: request.action) {
-            let allowed = kind == .capture ? action.belongsToCaptureTool : action.isOCR
+            // Region picking is tool-agnostic: both Screen Capture and OCR use
+            // the same overlay to obtain a rectangle from the human.
+            let allowed = kind == .capture
+                ? action.belongsToCaptureTool
+                : (action.isOCR || action == .pickRegion)
             if !allowed {
                 let owner = kind == .capture ? "OCR" : "Screen Capture"
                 return recordAndReturn(
@@ -128,7 +139,65 @@ public final class ScreenToolController {
         if request.action == ScreenAction.permissions.rawValue || request.action == ScreenAction.listWindows.rawValue {
             permissions = driver.permissions()
         }
+        rememberRegionIfNeeded(request: request, result: result)
         return recordAndReturn(request, result: result, started: started)
+    }
+
+    /// UI convenience: ask the human to drag-select a region, then capture or
+    /// OCR that region immediately. Returns nil when no selection was made.
+    public func pickRegionAndRun() async -> ScreenResult? {
+        let picked = await handle(ScreenRequest(action: .pickRegion))
+        guard picked.ok, let object = picked.data?.objectValue,
+              let x = object["x"]?.numberValue, let y = object["y"]?.numberValue,
+              let width = object["width"]?.numberValue, let height = object["height"]?.numberValue,
+              width > 0, height > 0 else {
+            return picked.ok ? nil : picked
+        }
+        let action: ScreenAction = kind == .capture ? .captureRegion : .ocrRegion
+        return await handle(ScreenRequest(
+            action: action.rawValue, x: x, y: y, width: width, height: height
+        ))
+    }
+
+    /// UI convenience: re-run the last captured/OCR'd region.
+    public func repeatLastRegion() async -> ScreenResult? {
+        guard let region = lastRegion else { return nil }
+        let action: ScreenAction = kind == .capture ? .captureRegion : .ocrRegion
+        return await handle(ScreenRequest(
+            action: action.rawValue,
+            x: region.x,
+            y: region.y,
+            width: region.width,
+            height: region.height
+        ))
+    }
+
+    private func rememberRegionIfNeeded(request: ScreenRequest, result: ScreenResult) {
+        guard result.ok, let action = ScreenAction(rawValue: request.action) else { return }
+        var region: ScreenRegion?
+        switch action {
+        case .pickRegion:
+            if let object = result.data?.objectValue,
+               let x = object["x"]?.numberValue, let y = object["y"]?.numberValue,
+               let width = object["width"]?.numberValue, let height = object["height"]?.numberValue {
+                region = ScreenRegion(x: x, y: y, width: width, height: height)
+            }
+        case .captureRegion, .ocrRegion:
+            let key = action == .captureRegion ? "region" : "frame"
+            if let object = result.data?.objectValue,
+               let rect = object[key]?.objectValue,
+               let x = rect["x"]?.numberValue, let y = rect["y"]?.numberValue,
+               let width = rect["width"]?.numberValue, let height = rect["height"]?.numberValue {
+                region = ScreenRegion(x: x, y: y, width: width, height: height)
+            } else if let x = request.x, let y = request.y, let width = request.width, let height = request.height {
+                region = ScreenRegion(x: x, y: y, width: width, height: height)
+            }
+        default:
+            break
+        }
+        guard let region, region.width > 0, region.height > 0 else { return }
+        lastRegion = region
+        ScreenRegionStore.save(region, to: defaults)
     }
 
     public func clearHistory() {

@@ -46,6 +46,7 @@ public final class SystemScreenDriver: ScreenControlling {
     let capturesDirectory: URL
     let fileManager: FileManager
     let contentCache = ShareableContentCache()
+    let regionPicker = RegionSelectionPicker()
 
     public init(capturesDirectory: URL? = nil, fileManager: FileManager = .default) {
         self.fileManager = fileManager
@@ -106,6 +107,29 @@ public final class SystemScreenDriver: ScreenControlling {
             return await ocrWindow(request)
         case .ocrRegion:
             return await ocrRegion(request)
+        case .pickRegion:
+            return await pickRegion()
         }
+    }
+
+    /// Shows a fullscreen overlay and waits for the human to drag-select a
+    /// region. Returns top-left primary-display screen points.
+    private func pickRegion() async -> ScreenResult {
+        _ = NSApplication.shared
+        guard let region = await regionPicker.pick() else {
+            return .failure("Region selection was cancelled.")
+        }
+        var pairs: [(String, JSONValue?)] = [
+            ("x", .number(region.x)),
+            ("y", .number(region.y)),
+            ("width", .number(region.width)),
+            ("height", .number(region.height)),
+        ]
+        let descriptors = screenDescriptors()
+        let center = CGPoint(x: region.x + region.width / 2, y: region.y + region.height / 2)
+        if let descriptor = descriptors.first(where: { $0.topLeftFrame.contains(center) }) {
+            pairs.append(("display", .number(Double(descriptor.displayID))))
+        }
+        return .success(jsonObject(pairs))
     }
 }

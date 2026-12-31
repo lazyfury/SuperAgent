@@ -33,14 +33,14 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
     private var screenRecordingAvailable: Bool?
 
     private static let screenRecordingTools: [String] = [
-        "capture_screen", "capture_window", "capture_region",
+        "capture_screen", "capture_window", "capture_region", "capture_sequence",
         "ocr_screen", "ocr_window", "ocr_region", "find_text",
     ]
 
     private static let maxInlineImageBytes = 6 * 1024 * 1024
 
     private static let screenRecordingGuidance = """
-    Screen Recording is unavailable. Temporarily stop calling capture_screen/capture_window/capture_region/ocr_screen/ocr_window/ocr_region/find_text and do not retry them. list_windows, screen_info, permissions, ask_human and image_resize remain available. Only use the capture/OCR tools again after the user grants Screen Recording and permissions reports screen_recording=true.
+    Screen Recording is unavailable. Temporarily stop calling capture_screen/capture_window/capture_region/capture_sequence/ocr_screen/ocr_window/ocr_region/find_text and do not retry them. list_windows, screen_info, pick_region, permissions, ask_human, image_resize and compare_images remain available. Only use the capture/OCR tools again after the user grants Screen Recording and permissions reports screen_recording=true.
     """
 
     public init(
@@ -137,7 +137,7 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
                     "name": CLIPaths.mcpServerName,
                     "version": AppInfo.version,
                 ],
-                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen. Screen tools: call permissions before using capture_*/ocr_* tools and check screen_recording. If screen_recording=false (or any capture/OCR call reports permission_unavailable), the capture/OCR tools are temporarily unavailable: do not call or retry them until the user grants Screen Recording and a later permissions call returns screen_recording=true; list_windows, screen_info, ask_human and image_resize still work. Otherwise start with list_windows / screen_info; read screen text with ocr_window / ocr_screen / ocr_region first (plain text, capped at max_chars; boxes=true only when coordinates are needed); use capture_* (default tier m JPEG, pixel_to_point for coordinates) only for visual layout/icons or verification; pass inline=true to also receive the captured image as an inline content block. find_text searches OCR lines for a label and returns only matching lines with boxes. image_resize scales/transcodes local images (default tier m JPEG). This server does not control mouse/keyboard or browsers; for those use external open-source tools (see docs/open-source-tools.md).",
+                "instructions": "Use ask_human when you need the human to click, verify, or test something on screen. Screen tools: call permissions before using capture_*/ocr_* tools and check screen_recording. If screen_recording=false (or any capture/OCR call reports permission_unavailable), the capture/OCR tools are temporarily unavailable: do not call or retry them until the user grants Screen Recording and a later permissions call returns screen_recording=true; list_windows, screen_info, ask_human and image_resize still work. Otherwise start with list_windows / screen_info; read screen text with ocr_window / ocr_screen / ocr_region first (plain text, capped at max_chars; boxes=true only when coordinates are needed); use capture_* (default tier m JPEG, pixel_to_point for coordinates) only for visual layout/icons or verification; pass inline=true to also receive the captured image as an inline content block. find_text searches OCR lines for a label and returns only matching lines with boxes. pick_region lets the human drag-select a reusable region. capture_sequence captures the same region repeatedly and returns one comparison sheet; compare_images locally combines existing images into a grid or diff heatmap sheet (first image is the baseline). image_resize scales/transcodes local images (default tier m JPEG). This server does not control mouse/keyboard or browsers; for those use external open-source tools (see docs/open-source-tools.md).",
             ]
             return encodeResult(id: id, result: result)
 
@@ -154,12 +154,17 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
                 "description": Self.toolDescription,
                 "inputSchema": Self.toolInputSchema,
             ]
-            let screenTools = (MCPCaptureToolCatalog.tools + MCPOCRToolCatalog.tools + MCPFindTextCatalog.tools)
-                .map(annotatingAvailability)
+            let screenTools = (
+                MCPCaptureToolCatalog.tools
+                    + MCPOCRToolCatalog.tools
+                    + MCPFindTextCatalog.tools
+                    + MCPCaptureSequenceTool.tools
+            ).map(annotatingAvailability)
             return encodeResult(id: id, result: [
                 "tools": [askHuman]
                     + screenTools
-                    + MCPImageToolCatalog.tools,
+                    + MCPImageToolCatalog.tools
+                    + MCPCompareToolCatalog.tools,
             ])
 
         case "tools/call":
@@ -185,6 +190,18 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
         }
         if name == MCPFindTextCatalog.toolName {
             return handleFindTextCall(id: id, args: args)
+        }
+        if name == MCPCaptureSequenceTool.toolName {
+            return handleCaptureSequenceCall(id: id, args: args)
+        }
+        if name == MCPCompareToolCatalog.toolName {
+            switch MCPCompareToolCatalog.perform(arguments: args) {
+            case .success(let data):
+                let structured = data.objectValue?.mapValues { $0.toAny() }
+                return encodeToolResult(id: id, text: data.jsonText(), isError: false, structured: structured)
+            case .failure(let error):
+                return encodeToolResult(id: id, text: "Error: \(error.message)", isError: true)
+            }
         }
         if name == MCPImageToolCatalog.toolName {
             switch MCPImageToolCatalog.perform(arguments: args) {
@@ -347,6 +364,28 @@ public final class SuperAgentMCPHandler: @unchecked Sendable {
             text: "Error: \(result.error ?? "OCR returned no line boxes to search")",
             isError: true
         )
+    }
+
+    private func handleCaptureSequenceCall(id: Any, args: [String: Any]) -> Data? {
+        if cachedScreenRecordingAvailable() == false {
+            return encodePermissionUnavailable(id: id, tool: MCPCaptureSequenceTool.toolName, underlyingError: nil)
+        }
+        switch MCPCaptureSequenceTool.perform(arguments: args, capture: capture) {
+        case .success(let data):
+            setScreenRecordingAvailable(true)
+            let structured = data.objectValue?.mapValues { $0.toAny() }
+            return encodeToolResult(id: id, text: data.jsonText(), isError: false, structured: structured)
+        case .failure(let error):
+            if Self.isScreenRecordingPermissionError(error.message) {
+                setScreenRecordingAvailable(false)
+                return encodePermissionUnavailable(
+                    id: id,
+                    tool: MCPCaptureSequenceTool.toolName,
+                    underlyingError: error.message
+                )
+            }
+            return encodeToolResult(id: id, text: "Error: \(error.message)", isError: true)
+        }
     }
 
     private static func inlineImage(for request: ScreenRequest, data: JSONValue) -> (mimeType: String, data: Data)? {

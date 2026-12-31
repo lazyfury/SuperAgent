@@ -16,6 +16,7 @@ private final class RecordingAudit: AuditLogging, @unchecked Sendable {
 @MainActor
 private final class FakeScreenDriver: ScreenControlling {
     var result = ScreenResult.success(.object(["count": .number(1)]))
+    var queuedResults: [ScreenResult] = []
     var permissionStatus = ScreenPermissionStatus(screenRecording: false)
     var performed: [ScreenRequest] = []
     var requestedPermissions: [ScreenPermissionKind] = []
@@ -23,6 +24,9 @@ private final class FakeScreenDriver: ScreenControlling {
 
     func perform(_ request: ScreenRequest) async -> ScreenResult {
         performed.append(request)
+        if !queuedResults.isEmpty {
+            return queuedResults.removeFirst()
+        }
         return result
     }
 
@@ -186,6 +190,116 @@ struct ScreenControllerTests {
         #expect(audit.events.count == 2)
         #expect(audit.events[1].ok == false)
         #expect(audit.events[1].action == "nope")
+    }
+
+    @Test func captureRegionRemembersAndRepeatsLastRegion() async {
+        let driver = FakeScreenDriver()
+        let suite = "ScreenRegionTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        driver.queuedResults = [
+            .success(.object([
+                "path": .string("/tmp/one.jpg"),
+                "region": .object([
+                    "x": .number(10), "y": .number(20),
+                    "width": .number(300), "height": .number(200),
+                ]),
+            ])),
+            .success(.object([
+                "path": .string("/tmp/two.jpg"),
+                "region": .object([
+                    "x": .number(10), "y": .number(20),
+                    "width": .number(300), "height": .number(200),
+                ]),
+            ])),
+        ]
+        let controller = ScreenToolController(kind: .capture, driver: driver, defaults: defaults)
+        #expect(controller.lastRegion == nil)
+
+        let first = await controller.handle(ScreenRequest(
+            action: "capture_region", x: 10, y: 20, width: 300, height: 200
+        ))
+        #expect(first.ok)
+        #expect(controller.lastRegion == ScreenRegion(x: 10, y: 20, width: 300, height: 200))
+        #expect(ScreenRegionStore.load(from: defaults) == controller.lastRegion)
+
+        let repeated = await controller.repeatLastRegion()
+        #expect(repeated?.ok == true)
+        #expect(driver.performed.map(\.action) == ["capture_region", "capture_region"])
+        #expect(driver.performed.last?.x == 10)
+        #expect(driver.performed.last?.y == 20)
+        #expect(driver.performed.last?.width == 300)
+        #expect(driver.performed.last?.height == 200)
+
+        // A new controller loads the remembered region from defaults.
+        let restored = ScreenToolController(kind: .capture, driver: FakeScreenDriver(), defaults: defaults)
+        #expect(restored.lastRegion == ScreenRegion(x: 10, y: 20, width: 300, height: 200))
+    }
+
+    @Test func pickRegionThenCaptureUsesSelectedRectangle() async {
+        let driver = FakeScreenDriver()
+        let suite = "ScreenPickTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        driver.queuedResults = [
+            .success(.object([
+                "x": .number(100), "y": .number(120),
+                "width": .number(400), "height": .number(250),
+                "display": .number(1),
+            ])),
+            .success(.object([
+                "path": .string("/tmp/picked.jpg"),
+                "region": .object([
+                    "x": .number(100), "y": .number(120),
+                    "width": .number(400), "height": .number(250),
+                ]),
+            ])),
+        ]
+        let controller = ScreenToolController(kind: .capture, driver: driver, defaults: defaults)
+        let result = await controller.pickRegionAndRun()
+        #expect(result?.ok == true)
+        #expect(driver.performed.map(\.action) == ["pick_region", "capture_region"])
+        #expect(driver.performed.last?.x == 100)
+        #expect(driver.performed.last?.y == 120)
+        #expect(driver.performed.last?.width == 400)
+        #expect(driver.performed.last?.height == 250)
+        #expect(controller.lastRegion == ScreenRegion(x: 100, y: 120, width: 400, height: 250))
+    }
+
+    @Test func ocrControllerCanPickRegionAndRepeatIt() async {
+        let driver = FakeScreenDriver()
+        driver.queuedResults = [
+            .success(.object([
+                "x": .number(5), "y": .number(6),
+                "width": .number(120), "height": .number(80),
+            ])),
+            .success(.object([
+                "text": .string("hello"),
+                "frame": .object([
+                    "x": .number(5), "y": .number(6),
+                    "width": .number(120), "height": .number(80),
+                ]),
+            ])),
+            .success(.object([
+                "text": .string("hello again"),
+                "frame": .object([
+                    "x": .number(5), "y": .number(6),
+                    "width": .number(120), "height": .number(80),
+                ]),
+            ])),
+        ]
+        let controller = ScreenToolController(kind: .ocr, driver: driver)
+        let picked = await controller.pickRegionAndRun()
+        #expect(picked?.ok == true)
+        #expect(driver.performed.map(\.action) == ["pick_region", "ocr_region"])
+
+        let repeated = await controller.repeatLastRegion()
+        #expect(repeated?.ok == true)
+        #expect(driver.performed.map(\.action) == ["pick_region", "ocr_region", "ocr_region"])
+        #expect(driver.performed.last?.x == 5)
+        #expect(driver.performed.last?.height == 80)
     }
 
     @Test func permissionHelpersRefreshStatus() {

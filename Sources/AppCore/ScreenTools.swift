@@ -13,6 +13,8 @@ public enum ScreenAction: String, Codable, Equatable, Sendable, CaseIterable {
     case ocrScreen = "ocr_screen"
     case ocrWindow = "ocr_window"
     case ocrRegion = "ocr_region"
+    /// Show a full-screen overlay so the human can drag-select a screen region.
+    case pickRegion = "pick_region"
 
     public var isCapture: Bool {
         switch self {
@@ -35,7 +37,7 @@ public enum ScreenAction: String, Codable, Equatable, Sendable, CaseIterable {
     /// Actions served by the Screen Capture tool (`op: capture`).
     public var belongsToCaptureTool: Bool {
         switch self {
-        case .permissions, .listWindows, .screenInfo, .captureScreen, .captureWindow, .captureRegion:
+        case .permissions, .listWindows, .screenInfo, .captureScreen, .captureWindow, .captureRegion, .pickRegion:
             return true
         case .ocrScreen, .ocrWindow, .ocrRegion:
             return false
@@ -44,12 +46,42 @@ public enum ScreenAction: String, Codable, Equatable, Sendable, CaseIterable {
 
     public var requiresScreenRecording: Bool {
         switch self {
-        case .permissions, .listWindows, .screenInfo:
+        case .permissions, .listWindows, .screenInfo, .pickRegion:
             return false
         case .captureScreen, .captureWindow, .captureRegion,
              .ocrScreen, .ocrWindow, .ocrRegion:
             return true
         }
+    }
+}
+
+/// A screen-point rectangle (primary display top-left origin) remembered for
+/// repeated captures/OCR of the same UI area.
+public struct ScreenRegion: Codable, Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+}
+
+public enum ScreenRegionStore {
+    public static func load(from defaults: UserDefaults = .standard) -> ScreenRegion? {
+        guard let string = defaults.string(forKey: SettingsStore.Keys.lastScreenRegion),
+              let data = string.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(ScreenRegion.self, from: data)
+    }
+
+    public static func save(_ region: ScreenRegion, to defaults: UserDefaults = .standard) {
+        guard let data = try? JSONEncoder().encode(region),
+              let string = String(data: data, encoding: .utf8) else { return }
+        defaults.set(string, forKey: SettingsStore.Keys.lastScreenRegion)
     }
 }
 

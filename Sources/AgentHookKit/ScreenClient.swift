@@ -17,11 +17,14 @@ public enum ScreenClient {
         let normalizedAction = request.action.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let action = ScreenAction(rawValue: normalizedAction)
         let isOCR = action?.isOCR ?? normalizedAction.hasPrefix("ocr_")
+        let isPickRegion = action == .pickRegion
         let isCaptureTool = action?.belongsToCaptureTool ?? !isOCR
         let toolID = isOCR ? CLIPaths.ocrToolID : CLIPaths.captureToolID
         let op = isCaptureTool ? "capture" : "ocr"
-        let socketTimeout = timeoutMs ?? (isOCR ? 30_000 : 10_000)
-        let overallDeadline: TimeInterval = isOCR ? 35 : 12
+        // pick_region waits for a human to drag a rectangle, so it gets a much
+        // longer timeout than ordinary captures.
+        let socketTimeout = timeoutMs ?? (isOCR ? 30_000 : (isPickRegion ? 120_000 : 10_000))
+        let overallDeadline: TimeInterval = isOCR ? 35 : (isPickRegion ? 125 : 12)
         let payload = IPCRequest(
             op: op,
             tool: toolID,

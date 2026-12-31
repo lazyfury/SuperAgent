@@ -77,10 +77,10 @@ struct SuperAgentMCPHandlerTests {
         let expected = [
             "ask_human",
             "permissions", "list_windows", "screen_info",
-            "capture_screen", "capture_window", "capture_region",
+            "capture_screen", "capture_window", "capture_region", "pick_region",
             "ocr_screen", "ocr_window", "ocr_region",
-            "find_text",
-            "image_resize",
+            "find_text", "capture_sequence",
+            "image_resize", "compare_images",
         ]
         #expect(tools?.count == expected.count)
         #expect(Set(names) == Set(expected))

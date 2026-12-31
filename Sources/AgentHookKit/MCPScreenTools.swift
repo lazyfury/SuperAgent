@@ -152,6 +152,7 @@ public enum MCPCaptureToolCatalog {
         "capture_screen",
         "capture_window",
         "capture_region",
+        "pick_region",
     ]
 
     public static func isCaptureTool(_ name: String) -> Bool {
@@ -204,6 +205,11 @@ public enum MCPCaptureToolCatalog {
                     "width": MCPArgumentParsing.number("Width in points (> 0)."),
                     "height": MCPArgumentParsing.number("Height in points (> 0)."),
                 ]), ["x", "y", "width", "height"]
+            ),
+            MCPArgumentParsing.tool(
+                "pick_region",
+                "Show a fullscreen overlay so the human can drag-select a screen region. Returns x/y/width/height in screen points (top-left origin) for reuse with capture_region/ocr_region. Blocks until the human selects or cancels (up to ~120s). Does not need Screen Recording to pick.",
+                [:], []
             ),
         ]
     }

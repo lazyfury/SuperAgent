@@ -169,6 +169,14 @@ public struct ScreenMainView: View {
                         Task { _ = await controller.handle(ScreenRequest(action: .ocrScreen)) }
                     }
                 }
+                Button(L10n.t("Select region…")) {
+                    Task { _ = await controller.pickRegionAndRun() }
+                }
+                if controller.lastRegion != nil {
+                    Button(L10n.t("Last region")) {
+                        Task { _ = await controller.repeatLastRegion() }
+                    }
+                }
                 if !controller.history.isEmpty {
                     Button(L10n.t("Clear")) {
                         controller.clearHistory()
@@ -230,12 +238,12 @@ public struct ScreenMainView: View {
                 .font(.headline)
             Text(isOCR
                 ? L10n.t("MCP tools: ocr_screen, ocr_window, ocr_region. Plain text by default (capped at max_chars, default 6000); boxes=true adds screen-point line boxes. CLI: `superagent ocr screen|window|region`.")
-                : L10n.t("MCP tools: permissions, list_windows, screen_info, capture_screen, capture_window, capture_region. Captures default to tier m (1280px long edge) JPEG q0.8 and return pixel_to_point. CLI: `superagent capture screen|window|region|list_windows|screen_info`."))
+                : L10n.t("MCP tools: permissions, list_windows, screen_info, capture_screen, capture_window, capture_region, pick_region, capture_sequence. Captures default to tier m (1280px long edge) JPEG q0.8 and return pixel_to_point; capture_sequence repeats one region and builds a diff/grid comparison sheet. CLI: `superagent capture screen|window|region|pick|sequence|list_windows|screen_info`."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if !isOCR {
-                Text(L10n.t("Image resizing is separate: `image_resize` MCP tool or `superagent image resize <input>` (no app required)."))
+                Text(L10n.t("Image tools are local: `image_resize` / `compare_images` MCP tools or `superagent image resize|compare` (no app required)."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

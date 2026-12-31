@@ -36,7 +36,8 @@
 - **Human Help（人工协助 · MCP）**：AI Agent 在需要人点击测试/确认时调用 MCP 工具 `ask_human`（或 CLI `superagent human ask`），传入具体指令、可选步骤列表和屏幕坐标；App 在目标位置旁弹出不抢焦点的悬浮引导卡片（标题、来自哪个 Agent、指令、编号步骤、可选备注输入框、完成/取消按钮），同时在目标点/区域画出脉冲高亮圈；等待人类确认后把 `completed / cancelled / timedOut` 与备注返回给 Agent；多个请求排队，主窗口可查看当前请求与历史
 - **Agent 集成**：Codex CLI / pi / OpenCode v2 已真机验证（Claude Code 适配器已写、本机未安装）；AI Agent 工作时自动保持唤醒，结束/崩溃/等待输入自动释放。hooks 与 MCP 配置均可在「Agent 集成」中一键安装到全部已检测 Agent；移动 App 后启动时会自动修复过期的 CLI 路径
 - **Screen Capture（截图）**：Agent 可通过 MCP / CLI 列出窗口（id/标题/坐标/层级）、显示器信息（坐标、缩放、光标、前台应用）；按窗口 id 截图（被遮挡也可截、最小化窗口会提示先恢复）、按屏幕点区域截图或整屏截图——默认 **JPEG q0.8 + tier `m`（长边 1280px）**，可选 `full`(原图)/`l`(1600)/`s`(1024)/`xs`(800) 或 `max_edge`，结果带 `pixel_to_point` 供图片像素坐标换算屏幕点；内核会缓存 1s 内的 `SCShareableContent` 减少枚举开销；截图存到 `~/Library/Application Support/SuperAgent/captures/`（`.jpg`/`.png`，自动清理 24h 前文件、最多保留 500 张）
-- **OCR（文字识别）**：`ocr_screen` / `ocr_window` / `ocr_region` 使用 macOS Vision（`zh-Hans` + `en-US`），默认只返回纯文本、不写图片，按 `max_chars` 截断（默认 6000，可调 200–50000）；`boxes=true` 才附带屏幕点行坐标框；默认过滤低置信度噪声；应用进程内热身后 `accurate` 约 1s、`fast` 约 0.25s
+- **OCR（文字识别）**：`ocr_screen` / `ocr_window` / `ocr_region` 使用 macOS Vision（`zh-Hans` + `en-US`），默认只返回纯文本、不写图片，按 `max_chars` 截断（默认 6000，可调 200–50000）；`boxes=true` 才附带屏幕点行坐标框；默认过滤低置信度噪声；应用进程内热身后 `accurate` 约 1s、`fast` 约 0.1–0.5s
+- **区域划选与重复对比**：主窗口的 Screen Capture / OCR 工具提供「划选区域…」按钮，弹出全屏遮罩拖拽选择区域（Esc 取消，支持多屏），完成后立即截图/OCR 并记住该区域；「上次区域」按钮可一键在完全相同的位置重复截图/OCR。Agent 可调用 MCP `pick_region`（或 `superagent capture pick`）让人类划选并返回 `x/y/width/height` 复用。`capture_sequence`（`superagent capture sequence`）在同一区域连续截图 N 次并合成一张对比图：`diff` 模式按行输出 `[基准 | 当前 | 差异热力图]` 并给出变化像素比例与包围盒，`grid` 模式平铺所有截图；`compare_images`（`superagent image compare`）可对任意已有图片做同样的 grid/diff 合成（纯本地，不需要 App）
 - **独立图片缩放**：MCP `image_resize` / CLI `superagent image resize`（不依赖 App/IPC），默认 tier `m` + JPEG q0.8，支持 `tier`/`max_edge`/`format jpeg|png`/`quality`/`out`
 - **已移除：浏览器控制 / 电脑控制**：不再内置 `browser_*`、`click`、`type_text`、`press_key`、`ax_*`、窗口聚焦/移动/最小化等工具；需要时请直接用开源替代（`chrome-devtools-mcp`、`playwright-mcp`、`hangwin/mcp-chrome`、`agent-desktop`、`Peekaboo`、`macos-automator-mcp` 等），接入示例与对照见 [docs/open-source-tools.md](./docs/open-source-tools.md)
 - 中英文（跟随系统）；配置从 Agent Helper v2.x（`com.suke.agenthelper`）与 KeepAwake ≤ 1.x（`com.suke.keepawake`）自动迁移
@@ -152,7 +153,8 @@ superagent human cancel --id <id>
 
 同一个 `superagent mcp` stdio server 提供 `ask_human` 以及以下独立工具（注册过 `superagent mcp` 的 Agent 重载即可看到）：
 
-- **Screen Capture**：`permissions`、`list_windows`、`screen_info`、`capture_screen`、`capture_window`、`capture_region`。`capture_*` 支持 `inline=true`，在文本结果之外附带 base64 内联图片内容块（`type: "image"`），方便多模态宿主直接查看截图；默认仍只返回文件路径。
+- **Screen Capture**：`permissions`、`list_windows`、`screen_info`、`capture_screen`、`capture_window`、`capture_region`、`pick_region`、`capture_sequence`。`capture_*` 支持 `inline=true`，在文本结果之外附带 base64 内联图片内容块（`type: "image"`），方便多模态宿主直接查看截图；默认仍只返回文件路径。`pick_region` 弹出全屏遮罩等待人类拖拽划选区域并返回屏幕点坐标（约 120s 超时，不需要屏幕录制权限）；`capture_sequence` 对同一区域按 `count`（2–6）/`interval_ms`（0–5000）连续截图后用 `compare_images` 的引擎合成对比图（`mode=diff` 默认或 `grid`），一次调用即可完成「反复截图 → 合成一张图看不同」。
+- **图片对比**：`compare_images`（纯本地）把 2–12 张图片合成一张对比图：`mode=grid` 带标签平铺；`mode=diff` 以第一张为基准逐张做像素级对比，每行输出 `[基准 | 当前 | 差异热力图]`，返回 `comparisons[]`（`changed_pixels`、`total_pixels`、`changed_ratio`、`bounding_box` 像素坐标，左上原点）。默认输出 `tier=l`(1600px) JPEG q0.85。
 - **OCR**：`ocr_screen`、`ocr_window`、`ocr_region`
 - **文本查找**：`find_text`（`query` 必填，可选 `window_id` 或 `x/y/width/height`、`level`、`case_sensitive`、`max_matches` 1–100）——内部执行带坐标框的 OCR 后只返回命中行及屏幕点坐标，适合定位按钮/标签，避免把整屏文字塞进上下文。
 - **图片缩放**：`image_resize`（纯本地执行，不需要运行 App）
@@ -168,6 +170,10 @@ superagent capture screen_info
 superagent capture screen [--display 1] [--tier m] [--format jpeg|png] [--quality 0.8]
 superagent capture window --window-id 123 [--tier full|l|m|s|xs] [--max-edge 1280]
 superagent capture region --x 100 --y 100 --width 400 --height 300 [--tier m]
+superagent capture pick                    # 弹出遮罩由人划选区域，输出 JSON {x,y,width,height,display}
+superagent capture sequence --x 100 --y 100 --width 400 --height 300 \
+    [--count 3] [--interval-ms 500] [--mode diff|grid] [--out compare.jpg] \
+    [--tier l] [--format jpeg|png] [--quality 0.85]
 
 superagent ocr screen [--display 1] [--level accurate|fast] [--boxes] [--max-chars 6000]
 superagent ocr window --window-id 123 [--level accurate|fast] [--boxes]
@@ -177,7 +183,11 @@ superagent find --text "Save" [--window-id 123 | --x 100 --y 100 --width 400 --h
                   [--display 1] [--level accurate|fast] [--case-sensitive] [--max-matches 20]
 
 superagent image resize input.png [--tier full|l|m|s|xs | --max-edge <px>] [--format jpeg|png] [--quality 0.1-1.0] [--out out.jpg]
+superagent image compare a.jpg b.jpg [c.jpg ...] [--mode grid|diff] [--columns 1-6] \
+    [--tier l] [--max-edge <px>] [--format jpeg|png] [--quality 0.85] [--out sheet.jpg]
 ```
+
+- `capture_sequence` / `image compare` 输出的对比图 JSON 含 `path/width/height/bytes/mode`；diff 模式另有 `comparisons[]`（每张后续图相对基准图的 `changed_ratio` 与 `bounding_box`）。`grid` 模式可用 `--columns`/`columns` 控制列数。
 
 `find` 输出 `{query,count,total_matches,truncated,matches:[{text,x,y,width,height}],line_count,ocr_truncated,...}`；`matches` 最多 `max_matches` 条，`total_matches` 为命中总数。
 
@@ -218,7 +228,10 @@ superagent find --text <q> [options]    # OCR search returning only matching lin
 superagent screen-tools status|pause|resume  # Pause/resume agent capture & OCR
 superagent audit path|tail [--limit N]  # View the capture/OCR/human-help audit log
 superagent image resize <input> [--tier ...] [--max-edge px] [--format jpeg|png] [--quality q] [--out path]
-superagent mcp                           # 运行 MCP stdio server（ask_human + 截图/OCR/find_text/图片缩放）
+superagent image compare <img1> <img2> ... [--mode grid|diff] [--out path]
+superagent capture pick                  # 划选区域（返回坐标）
+superagent capture sequence --x/--y/--width/--height ...  # 同一区域重复截图并合成对比图
+superagent mcp                           # 运行 MCP stdio server（ask_human + 截图/OCR/find_text/区域划选/对比/图片缩放）
 superagent mcp status [--json]
 superagent mcp install   --agent <codex|pi|opencode|claude-code> | --all
 superagent mcp uninstall --agent <codex|pi|opencode|claude-code> | --all

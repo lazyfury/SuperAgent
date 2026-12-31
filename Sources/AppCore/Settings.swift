@@ -50,6 +50,7 @@ public final class SettingsStore {
         public static let showAgentBadge = prefix + "showAgentBadge"
         public static let keepAwakeOnSessionStart = prefix + "keepAwakeOnSessionStart"
         public static let agentScreenToolsEnabled = prefix + "agentScreenToolsEnabled"
+        public static let lastScreenRegion = prefix + "lastScreenRegion"
     }
 
     @ObservationIgnored private let defaults: UserDefaults

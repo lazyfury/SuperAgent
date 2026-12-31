@@ -79,6 +79,15 @@
 - [ ] 请求历史持久化、`superagent://human?...` 深链
 - [ ] 多显示器卡片/高亮定位细节验证与优化
 
+## 阶段 6：区域划选与重复截图对比
+
+- [x] 主窗口 Screen Capture / OCR 增加「划选区域…」全屏拖拽遮罩（Esc 取消、多屏、返回左上原点屏幕点）
+- [x] 记住上次区域（`ka.lastScreenRegion`）并提供「上次区域」一键重复截图 / OCR
+- [x] MCP `pick_region` / CLI `superagent capture pick`：由人类划选区域并返回 `x/y/width/height` 供 Agent 复用（约 120s 超时，无需屏幕录制权限）
+- [x] `compare_images` / CLI `superagent image compare`：grid 拼图 + diff 热力图（基准/当前/差异三列 + changed_ratio + bounding_box）
+- [x] `capture_sequence` / CLI `superagent capture sequence`：同一区域连续截图 N 次并自动合成对比图（MCP 权限门控、参数校验）
+- [ ] UI 内连续对比历史视图（目前通过 CLI/MCP 或多次截图后调用 `image compare`）
+
 ## 后续路线（未在本次范围）
 
 - 更多 Agent 适配器与版本/兼容性检测（见阶段 4 未完成项）

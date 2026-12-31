@@ -533,6 +533,10 @@ enum CLI {
             printCaptureUsage()
             return 2
         }
+        let lowerAction = rawAction.lowercased()
+        if lowerAction == "sequence" || lowerAction == "capture_sequence" {
+            return runCaptureSequence(Array(args.dropFirst()))
+        }
         let action: ScreenAction
         switch rawAction.lowercased() {
         case "permissions": action = .permissions
@@ -541,6 +545,7 @@ enum CLI {
         case "screen", "capture_screen": action = .captureScreen
         case "window", "capture_window": action = .captureWindow
         case "region", "capture_region": action = .captureRegion
+        case "pick", "pick_region": action = .pickRegion
         default:
             FileHandle.standardError.write(Data("capture: unknown action '\(rawAction)'\n".utf8))
             printCaptureUsage()
@@ -597,6 +602,71 @@ enum CLI {
         return emitScreenResult(ScreenClient.perform(request), prefix: "capture")
     }
 
+    private static func runCaptureSequence(_ args: [String]) -> Int32 {
+        let flags = parseFlags(args)
+        var requestArgs: [String: Any] = [:]
+        for key in ["x", "y", "width", "height"] {
+            guard let raw = flags[key], !raw.isEmpty, let value = Double(raw), value.isFinite else {
+                FileHandle.standardError.write(Data("capture: --\(key) <number> is required for sequence\n".utf8))
+                return 2
+            }
+            requestArgs[key] = value
+        }
+        if let raw = flags["quality"], !raw.isEmpty {
+            guard let value = Double(raw), value.isFinite else {
+                FileHandle.standardError.write(Data("capture: --quality must be a number\n".utf8))
+                return 2
+            }
+            requestArgs["quality"] = value
+        }
+        if let raw = flags["count"], !raw.isEmpty {
+            guard let value = Int(raw) else {
+                FileHandle.standardError.write(Data("capture: --count must be an integer\n".utf8))
+                return 2
+            }
+            requestArgs["count"] = value
+        }
+        if let raw = flags["interval-ms"], !raw.isEmpty {
+            guard let value = Int(raw) else {
+                FileHandle.standardError.write(Data("capture: --interval-ms must be an integer\n".utf8))
+                return 2
+            }
+            requestArgs["interval_ms"] = value
+        }
+        if let raw = flags["columns"], !raw.isEmpty {
+            guard let value = Int(raw) else {
+                FileHandle.standardError.write(Data("capture: --columns must be an integer\n".utf8))
+                return 2
+            }
+            requestArgs["columns"] = value
+        }
+        if let raw = flags["max-edge"], !raw.isEmpty {
+            guard let value = Int(raw) else {
+                FileHandle.standardError.write(Data("capture: --max-edge must be an integer\n".utf8))
+                return 2
+            }
+            requestArgs["max_edge"] = value
+        }
+        for key in ["mode", "out", "tier", "format"] {
+            if let raw = flags[key], !raw.isEmpty { requestArgs[key] = raw }
+        }
+
+        switch MCPCaptureSequenceTool.perform(arguments: requestArgs, capture: { ScreenClient.perform($0) }) {
+        case .success(let value):
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            if let data = try? encoder.encode(value), let text = String(data: data, encoding: .utf8) {
+                print(text)
+            } else {
+                print("{}")
+            }
+            return 0
+        case .failure(let error):
+            FileHandle.standardError.write(Data("capture: \(error.message)\n".utf8))
+            return 1
+        }
+    }
+
     private static func printCaptureUsage() {
         print("""
         USAGE
@@ -609,12 +679,17 @@ enum CLI {
           screen [--display <id>] [capture options]
           window --window-id <id> [capture options]
           region --x <pt> --y <pt> --width <pt> --height <pt> [capture options]
+          pick                                   drag-select a region in the app, returns x/y/width/height
+          sequence --x <pt> --y <pt> --width <pt> --height <pt>
+                   [--count 3] [--interval-ms 500] [--mode diff|grid] [--out <path>]
+                   [--columns 1-6] [capture options]
+                                                 repeat region captures and build one diff/grid sheet
 
         CAPTURE OPTIONS
-          --tier full|l|m|s|xs   Long-edge tier (default m = 1280px).
+          --tier full|l|m|s|xs   Long-edge tier (default m = 1280px; sequence default l).
           --max-edge <px>        Custom max long-edge px (64-6000); overrides tier.
           --format jpeg|png      Default jpeg.
-          --quality <0.1-1.0>    JPEG quality (default 0.8).
+          --quality <0.1-1.0>    JPEG quality (default 0.8; sequence default 0.85).
 
         Screenshots are saved under ~/Library/Application Support/SuperAgent/
         captures and return path, pixel size, frame/region and pixel_to_point.
@@ -811,9 +886,64 @@ enum CLI {
 
     // MARK: - image (resize helper)
 
-    /// Standalone image resize utility (no app/IPC needed).
+    private static func runImageCompare(_ args: [String]) -> Int32 {
+        let (positionals, flags) = splitPositionalAndFlags(args)
+        guard positionals.count >= ImageComparer.minimumImages else {
+            FileHandle.standardError.write(Data("image compare: at least \(ImageComparer.minimumImages) image paths are required\n".utf8))
+            printImageUsage()
+            return 2
+        }
+        var requestArgs: [String: Any] = ["images": positionals]
+        for key in ["mode", "out", "tier", "format"] {
+            if let raw = flags[key], !raw.isEmpty { requestArgs[key] = raw }
+        }
+        if let raw = flags["columns"], !raw.isEmpty {
+            guard let value = Int(raw) else {
+                FileHandle.standardError.write(Data("image compare: --columns must be an integer\n".utf8))
+                return 2
+            }
+            requestArgs["columns"] = value
+        }
+        if let raw = flags["max-edge"], !raw.isEmpty {
+            guard let value = Int(raw) else {
+                FileHandle.standardError.write(Data("image compare: --max-edge must be an integer\n".utf8))
+                return 2
+            }
+            requestArgs["max_edge"] = value
+        }
+        if let raw = flags["quality"], !raw.isEmpty {
+            guard let value = Double(raw), value.isFinite else {
+                FileHandle.standardError.write(Data("image compare: --quality must be a number\n".utf8))
+                return 2
+            }
+            requestArgs["quality"] = value
+        }
+        switch MCPCompareToolCatalog.perform(arguments: requestArgs) {
+        case .success(let value):
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            if let data = try? encoder.encode(value), let text = String(data: data, encoding: .utf8) {
+                print(text)
+            } else {
+                print("{}")
+            }
+            return 0
+        case .failure(let error):
+            FileHandle.standardError.write(Data("image compare: \(error.message)\n".utf8))
+            return 1
+        }
+    }
+
+    /// Standalone image resize/compare utility (no app/IPC needed).
     private static func runImage(_ args: [String]) -> Int32 {
-        guard let sub = args.first, sub == "resize" else {
+        guard let sub = args.first else {
+            printImageUsage()
+            return 2
+        }
+        if sub == "compare" {
+            return runImageCompare(Array(args.dropFirst()))
+        }
+        guard sub == "resize" else {
             printImageUsage()
             return 2
         }
@@ -924,11 +1054,17 @@ enum CLI {
         USAGE
           superagent image resize <input> [--tier full|l|m|s|xs | --max-edge <px>]
                                           [--format jpeg|png] [--quality <0.1-1.0>] [--out <path>]
+          superagent image compare <img1> <img2> [<imgN>...] [--mode grid|diff]
+                                          [--columns 1-6] [--tier l|...] [--max-edge <px>]
+                                          [--format jpeg|png] [--quality <0.1-1.0>] [--out <path>]
 
-        Standalone image scaling/transcoding helper (no running app required).
-        Defaults: --tier m (1280px long edge), --format jpeg, --quality 0.8.
-        Without --out, writes <input>-<edge>.<ext> next to the input file and
-        prints JSON with path, width, height, bytes and format.
+        Standalone image helpers (no running app required).
+        resize defaults: --tier m (1280px long edge), --format jpeg, --quality 0.8.
+        compare defaults: --mode grid, --tier l (1600px long edge), --format jpeg,
+        --quality 0.85; diff mode compares each image against the first (baseline)
+        and writes [baseline, capture, diff heatmap] rows with changed ratios.
+        Without --out, writes <input>-<edge>.<ext> (resize) or <first>-compare.<ext>
+        (compare) and prints JSON with path, width, height, bytes and format.
         """)
     }
 
@@ -1159,6 +1295,8 @@ enum CLI {
           superagent find --text <q> [--window-id <id> | --x/--y/--width/--height ...]
                                               OCR and return only matching lines with boxes
           superagent image resize <input> [--tier ...] [--max-edge px] [--format jpeg|png] [--quality q] [--out path]
+          superagent image compare <img1> <img2> ... [--mode grid|diff] [--out path]
+          superagent capture sequence --x/--y/--width/--height ...  repeat region captures into one comparison sheet
           superagent mcp                       run the MCP server on stdio (ask_human + screen/OCR/image tools)
           superagent mcp status|install|uninstall [--agent <name>|--all] [--json]
           superagent doctor
