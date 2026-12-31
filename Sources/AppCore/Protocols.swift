@@ -68,6 +68,7 @@ public enum AwakeNotification: Equatable, Sendable {
     case timerExpired
     case batteryLow(Int)
     case agentRetentionLimit(agent: String)
+    case humanHelpRequested(title: String, body: String)
 }
 
 @MainActor

@@ -244,13 +244,24 @@ public final class AgentLeaseServer: @unchecked Sendable {
             return
         }
 
+        // Capture the connecting process identity (macOS LOCAL_PEERPID) so
+        // tools can show who is really asking, independent of self-reported
+        // client names.
+        var peerPID: pid_t = 0
+        var peerPIDLength = socklen_t(MemoryLayout<pid_t>.size)
+        let hasPeerPID = getsockopt(fd, 0 /* SOL_LOCAL */, 0x002 /* LOCAL_PEERPID */, &peerPID, &peerPIDLength) == 0
+            && peerPID > 0
+
         guard let line = SocketIO.readLine(fd: fd, timeoutMs: 200, maxBytes: IPCCodec.maxLineBytes) else {
             finishConnection(fd, response: nil)
             return
         }
-        guard let request = IPCCodec.decode(IPCRequest.self, from: line) else {
+        guard var request = IPCCodec.decode(IPCRequest.self, from: line) else {
             finishConnection(fd, response: IPCResponse(ok: false, error: "bad request"))
             return
+        }
+        if hasPeerPID {
+            request.peerPID = Int32(peerPID)
         }
 
         let handler = self.handler

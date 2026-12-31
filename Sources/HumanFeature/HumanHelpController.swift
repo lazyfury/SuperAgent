@@ -31,6 +31,10 @@ public final class HumanHelpController {
     /// Active + queued requests.
     public private(set) var waitCount: Int = 0
 
+    /// Called when a request becomes the active on-screen card (so the shell
+    /// can post a system notification in addition to the floating card).
+    public var onRequestPresented: (@MainActor (HumanHelpRequest) -> Void)?
+
     public var maxHistory: Int = 20
 
     public init(
@@ -181,6 +185,7 @@ public final class HumanHelpController {
         presenter?.present(request) { [weak self] state, note in
             self?.resolve(id: id, state: state, note: note)
         }
+        onRequestPresented?(request)
     }
 
     private func promoteNext() {

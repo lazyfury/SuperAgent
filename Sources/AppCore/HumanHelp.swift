@@ -31,6 +31,10 @@ public struct HumanHelpRequest: Codable, Equatable, Sendable {
     public var timeout: Double?
     /// Name of the requesting agent (e.g. `pi`, `codex`, `claude-code`).
     public var agent: String?
+    /// Real requester identity resolved by the app from socket peer credentials
+    /// (overrides self-reported names for display).
+    public var requesterPID: Int32?
+    public var requesterName: String?
 
     public init(
         title: String? = nil,
@@ -38,7 +42,9 @@ public struct HumanHelpRequest: Codable, Equatable, Sendable {
         steps: [String] = [],
         anchor: HumanHelpAnchor? = nil,
         timeout: Double? = nil,
-        agent: String? = nil
+        agent: String? = nil,
+        requesterPID: Int32? = nil,
+        requesterName: String? = nil
     ) {
         self.title = title
         self.message = message
@@ -46,6 +52,8 @@ public struct HumanHelpRequest: Codable, Equatable, Sendable {
         self.anchor = anchor
         self.timeout = timeout
         self.agent = agent
+        self.requesterPID = requesterPID
+        self.requesterName = requesterName
     }
 
     /// Trims/caps all user-provided fields. Returns `nil` when there is no
@@ -78,13 +86,19 @@ public struct HumanHelpRequest: Codable, Equatable, Sendable {
             HumanHelpDefaults.maxTimeout,
             max(HumanHelpDefaults.minTimeout, self.timeout ?? HumanHelpDefaults.timeout)
         )
+        let cleanedRequesterName = requesterName?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .prefix(64)
+            .nilIfEmpty
         return HumanHelpRequest(
             title: cleanedTitle,
             message: String(trimmedMessage.prefix(HumanHelpDefaults.maxMessageLength)),
             steps: Array(cleanedSteps),
             anchor: cleanedAnchor,
             timeout: timeout,
-            agent: cleanedAgent
+            agent: cleanedAgent,
+            requesterPID: requesterPID,
+            requesterName: cleanedRequesterName.map(String.init)
         )
     }
 
@@ -92,6 +106,10 @@ public struct HumanHelpRequest: Codable, Equatable, Sendable {
     public var effectiveTimeout: Double {
         min(HumanHelpDefaults.maxTimeout, max(HumanHelpDefaults.minTimeout, timeout ?? HumanHelpDefaults.timeout))
     }
+}
+
+private extension Substring {
+    var nilIfEmpty: Substring? { isEmpty ? nil : self }
 }
 
 public enum HumanHelpDefaults {

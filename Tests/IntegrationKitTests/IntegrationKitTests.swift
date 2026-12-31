@@ -312,6 +312,24 @@ struct AgentLeaseServerTests {
         #expect(slowResult.response?.need == "slow")
     }
 
+    @Test func serverAttachesPeerPIDToRequest() async throws {
+        let path = "/tmp/ah-srv-peer-\(UUID().uuidString.prefix(8)).sock"
+        let url = URL(fileURLWithPath: path)
+        let captured = CapturedRequestBox()
+        let server = AgentLeaseServer(socketURL: url) { request in
+            captured.set(request)
+            return IPCResponse(ok: true)
+        }
+        try server.start()
+        defer { server.stop() }
+
+        let result = await Task.detached {
+            HookClient.send(IPCRequest.ping(), to: url, timeoutMs: 2000)
+        }.value
+        #expect(result.response?.ok == true)
+        #expect(captured.request?.peerPID == getpid())
+    }
+
     @Test func invalidJSONReceivesBadRequestResponse() async throws {
         let path = "/tmp/ah-srv-bad-\(UUID().uuidString.prefix(8)).sock"
         let url = URL(fileURLWithPath: path)
@@ -330,6 +348,23 @@ struct AgentLeaseServerTests {
         }.value
         #expect(result?.ok == false)
         #expect(result?.error == "bad request")
+    }
+}
+
+private final class CapturedRequestBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: IPCRequest?
+
+    var request: IPCRequest? {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    func set(_ request: IPCRequest) {
+        lock.lock()
+        value = request
+        lock.unlock()
     }
 }
 

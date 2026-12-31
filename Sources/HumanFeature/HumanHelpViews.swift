@@ -99,7 +99,15 @@ struct HumanHelpCardView: View {
     }
 
     private var subtitle: String? {
-        guard let agent = request.agent, !agent.isEmpty else { return nil }
+        let agent = request.agent?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasAgent = agent?.isEmpty == false
+        if let name = request.requesterName, let pid = request.requesterPID {
+            if hasAgent, let agent, agent.lowercased() != name.lowercased() {
+                return L10n.format("Requested by %@ (%@, pid %d)", agent, name, pid)
+            }
+            return L10n.format("Requested by %@ (pid %d)", name, pid)
+        }
+        guard let agent, !agent.isEmpty else { return nil }
         return L10n.format("Requested by %@", agent)
     }
 }

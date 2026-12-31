@@ -78,6 +78,13 @@ final class AppEnvironment {
         let humanWindowController = HumanHelpWindowController()
         self.humanWindowController = humanWindowController
         let humanController = HumanHelpController(presenter: humanWindowController, audit: AuditLog.shared)
+        humanController.onRequestPresented = { request in
+            notifier.requestAuthorizationIfNeeded()
+            notifier.notify(.humanHelpRequested(
+                title: request.title ?? L10n.t("Help needed"),
+                body: String(request.message.prefix(180))
+            ))
+        }
         self.humanController = humanController
         let humanTool = HumanHelpTool(controller: humanController)
         self.humanTool = humanTool

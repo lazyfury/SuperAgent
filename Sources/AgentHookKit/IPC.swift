@@ -20,6 +20,9 @@ public struct IPCRequest: Codable, Sendable, Equatable {
     public var humanRequest: HumanHelpRequest?
     // Screen Capture / OCR IPC (`op == "capture"` or `"ocr"`).
     public var screen: ScreenRequest?
+    /// Filled in by the app's socket server from `LOCAL_PEERPID`; never trusted
+    /// from the client payload.
+    public var peerPID: Int32?
 
     public init(
         v: Int = 1,
@@ -34,7 +37,8 @@ public struct IPCRequest: Codable, Sendable, Equatable {
         action: String? = nil,
         requestID: String? = nil,
         humanRequest: HumanHelpRequest? = nil,
-        screen: ScreenRequest? = nil
+        screen: ScreenRequest? = nil,
+        peerPID: Int32? = nil
     ) {
         self.v = v
         self.op = op
@@ -49,6 +53,7 @@ public struct IPCRequest: Codable, Sendable, Equatable {
         self.requestID = requestID
         self.humanRequest = humanRequest
         self.screen = screen
+        self.peerPID = peerPID
     }
 
     public static func ping() -> IPCRequest {

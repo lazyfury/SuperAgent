@@ -121,6 +121,8 @@ AI Agent 需要人帮忙点击、验证或测试界面时使用 MCP 工具 **`as
 - `x` / `y`（可选 `width` / `height`）是**主显示器、左上角原点、单位屏幕点**的坐标；Retina 截图像素坐标请除以 2。只传 `x`/`y` 显示点高亮圈，同时传宽高则高亮目标区域。不传坐标时卡片居中显示。
 - Super Agent 在目标旁边显示悬浮引导卡片 + 目标高亮圈；人类可填写可选备注后点「完成」或「取消」。返回 JSON：`{"status":"completed|cancelled|timedOut","request_id":"…","human_note":"…"}`。默认超时 15 分钟（`timeout_seconds` 范围 3–7200）。
 - 多个请求会排队；App 未运行时 CLI/ MCP server 会以 `--background` 拉起 App。主窗口的「人工协助」工具展示当前请求与最近历史。
+- 新请求成为当前悬浮卡片时会同时发送系统通知并播放提示音（首次使用会请求通知权限），避免卡片在其他 Space/屏幕时被忽略。
+- 卡片标题栏显示真实调用方：App 通过 socket 的 `LOCAL_PEERPID` 获取连接进程，若其由已知 Agent 进程（Codex/pi/OpenCode/Claude）启动则显示所属 Agent，否则显示连接进程名与 pid；同时保留调用方自报的 agent 名称作参考（显示为 `来自 <agent>（进程 <name>，pid N）`）。
 - **一键安装到已检测的 Agent**（也可在「Agent 集成」主窗口逐项安装/卸载/修复）：
 
 ```bash

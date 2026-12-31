@@ -70,4 +70,17 @@ public enum ProcessProbe {
         }
         return nil
     }
+
+    /// Resolves a connecting socket peer into a human-readable requester
+    /// identity. If the peer is a CLI/MCP helper spawned by a known AI agent,
+    /// report the parent agent process; otherwise fall back to the peer itself.
+    public static func requesterIdentity(forPID peerPID: Int32?) -> (pid: Int32?, name: String?) {
+        guard let peerPID, peerPID > 0 else { return (nil, nil) }
+        let agentHints = ["codex", "pi", "opencode", "claude"]
+        if let agentPID = findAncestor(matching: agentHints, startingAt: peerPID),
+           let agentName = name(of: agentPID) {
+            return (agentPID, agentName)
+        }
+        return (peerPID, name(of: peerPID))
+    }
 }

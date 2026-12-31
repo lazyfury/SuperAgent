@@ -70,10 +70,19 @@
 - [ ] Agent 版本 / hook schema 兼容性检测，升级后提示重装
 - [ ] OpenCode `.jsonc` 保留注释的增量编辑（当前重写为标准 JSON，配置语义不变但注释会丢失）
 
+## 阶段 5：Human Help 2.0（进行中）
+
+- [x] 新请求成为当前卡片时发送系统通知 + 提示音（`AwakeNotification.humanHelpRequested`）
+- [x] 调用方真实进程身份：socket `LOCAL_PEERPID` → 解析父级 Agent 进程或连接进程名 + pid，在卡片副标题显示并保留在 `HumanHelpRequest.requesterPID/requesterName`
+- [ ] 结构化回复（单选/多选、确认/拒绝、表单）
+- [ ] 待处理数量显示在菜单栏/Popover 图标（已有 Popover 内文字）
+- [ ] 请求历史持久化、`superagent://human?...` 深链
+- [ ] 多显示器卡片/高亮定位细节验证与优化
+
 ## 后续路线（未在本次范围）
 
-- Human Help 2.0：结构化回复（选项/表单）、待处理系统通知与提示音、调用方真实进程身份（peer pid）
 - 更多 Agent 适配器与版本/兼容性检测（见阶段 4 未完成项）
+- Human Help 2.0 剩余项（见阶段 5 未完成项）
 - Keep Awake 2.0：时间计划、按进程触发、`superagent awake -- <cmd>`、电池模式自动降级、使用统计
 - 新工具：`notify_user`、剪贴板、系统状态、Agent 活动时间线、首启引导向导
 - 分发：Developer ID 签名 + 公证 + DMG/Sparkle 更新、英文 README、CHANGELOG

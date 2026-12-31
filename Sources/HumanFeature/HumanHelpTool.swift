@@ -60,8 +60,13 @@ public final class HumanHelpTool: HelperTool, AgentHookHandling {
         }
         switch request.action {
         case "request":
-            guard let humanRequest = request.humanRequest else {
+            guard var humanRequest = request.humanRequest else {
                 return IPCResponse(ok: false, error: "missing human request")
+            }
+            if let peerPID = request.peerPID {
+                let identity = ProcessProbe.requesterIdentity(forPID: peerPID)
+                humanRequest.requesterPID = identity.pid
+                humanRequest.requesterName = identity.name
             }
             guard let status = controller.submit(humanRequest) else {
                 return IPCResponse(ok: false, error: "message is empty")

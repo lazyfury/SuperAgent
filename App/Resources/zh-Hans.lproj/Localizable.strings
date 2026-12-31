@@ -195,3 +195,5 @@
 "MCP installed for %d agents." = "已为 %d 个 Agent 安装 MCP。";
 "Restart Claude Code to load the MCP server." = "重启 Claude Code 以加载 MCP 服务。";
 "Restart Codex to load the MCP server." = "重启 Codex 以加载 MCP 服务。";
+"Requested by %@ (pid %d)" = "来自 %@（pid %d）";
+"Requested by %@ (%@, pid %d)" = "来自 %@（进程 %@，pid %d）";

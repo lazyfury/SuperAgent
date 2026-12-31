@@ -32,6 +32,9 @@ public final class NotificationService: NSObject, Notifying, UNUserNotificationC
         let (title, body) = Self.content(for: event)
         content.title = title
         content.body = body
+        if case .humanHelpRequested = event {
+            content.sound = .default
+        }
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
@@ -55,6 +58,11 @@ public final class NotificationService: NSObject, Notifying, UNUserNotificationC
                     "The %@ session reached the maximum keep-awake limit and was released.",
                     AgentEventRules.displayName(for: agent)
                 )
+            )
+        case .humanHelpRequested(let title, let body):
+            return (
+                title.isEmpty ? L10n.t("Help needed") : title,
+                body
             )
         }
     }

@@ -82,6 +82,24 @@ struct HumanHelpControllerTests {
         #expect(controller.status(id: submitted!.id)?.state == .pending)
     }
 
+    @Test func presentationCallbackFiresWhenCardActivates() {
+        let presenter = FakePresenter()
+        let controller = HumanHelpController(presenter: presenter)
+        var announced: [String] = []
+        controller.onRequestPresented = { request in
+            announced.append(request.message)
+        }
+        let first = controller.submit(makeRequest(message: "First"))!
+        let second = controller.submit(makeRequest(message: "Second"))!
+        // The queued request must not notify until it becomes the active card.
+        #expect(announced == ["First"])
+
+        presenter.resolveLast(.completed, "done")
+        #expect(announced == ["First", "Second"])
+        #expect(controller.active?.id == second.id)
+        _ = first
+    }
+
     @Test func auditLogsRequestAndResolution() {
         let presenter = FakePresenter()
         let audit = HumanAuditRecorder()
@@ -208,6 +226,29 @@ struct HumanHelpToolTests {
         #expect(tool.symbol == "hand.point.up.left.fill")
         #expect(tool.status.isActive == false)
         #expect(tool.popoverSize == HumanHelpPopoverView.contentSize)
+    }
+
+    @Test func ipcRequestRecordsPeerIdentity() async {
+        let presenter = FakePresenter()
+        let controller = HumanHelpController(presenter: presenter)
+        let tool = HumanHelpTool(controller: controller)
+        let request = HumanHelpRequest(message: "Peer identity test", agent: "agent-claimed-name")
+        let response = await tool.handleHookRequest(IPCRequest(
+            op: "human",
+            tool: "human",
+            action: "request",
+            humanRequest: request,
+            peerPID: getpid()
+        ))
+        #expect(response.ok)
+        let recorded = response.humanHelp?.request
+        #expect(recorded?.requesterPID != nil)
+        #expect(recorded?.requesterName != nil)
+        #expect(recorded?.agent == "agent-claimed-name", "self-reported agent label is preserved")
+        // Normalization keeps the resolved requester fields.
+        let normalized = recorded?.normalized()
+        #expect(normalized?.requesterPID == recorded?.requesterPID)
+        #expect(normalized?.requesterName == recorded?.requesterName)
     }
 
     @Test func ipcLifecycle() async {
